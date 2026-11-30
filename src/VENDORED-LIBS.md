@@ -20,7 +20,7 @@ fmt и spdlog вендорятся header-only (fmt 12.2.1 + spdlog 1.17.0); с�
 | [fmt](https://github.com/fmtlib/fmt) | 12.2.1 | headers `fmt/` + `LICENSE` | пин `12.2.1` (tar-архив); header-only (`FMT_HEADER_ONLY`), `src/format.cc`/`os.cc` не вендорятся и не компилируются — runtime-пакет `libfmt10` убран |
 | [spdlog](https://github.com/gabime/spdlog) | 1.17.0 | headers `spdlog/` + `LICENSE` | пин `1.17.0` (tar-архив); header-only (`spdlog::spdlog_header_only`) против вендорного fmt через `SPDLOG_FMT_EXTERNAL`, bundled fmt не используется; apt-пакет `libspdlog-dev` убран |
 | [nats.c (cnats)](https://github.com/nats-io/nats.c) | 3.15.0 | source tree `nats/` (src/) | пин `v3.15.0` (@ 23f51ca6); проект использует только классическое publish/subscribe без JetStream; локальная правка `CMakeLists.txt`: examples/test отключены опциями `NATS_BUILD_EXAMPLES`/`BUILD_TESTING` |
-| [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.67.0 | `httplib/httplib.h` + `httplib.cc` | пин `v0.67.0` (@ 7800c3dc); пара заголовок+реализация собирается из single-header штатным `split.py` этого же тега; реализация не правится (сторонняя либа) |
+| [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.69.0 | `httplib/httplib.h` + `httplib.cc` | пин `v0.69.0` (@ 22a57ffe); пара заголовок+реализация собирается из single-header штатным `split.py` этого же тега; реализация не правится (сторонняя либа) |
 | [base64](https://github.com/tobiaslocker/base64) | master @ 8d96a2a | single-header `base64/base64.hpp` | репозиторий без тегов; пин — коммит ветки master (версии в коде нет) |
 | [OPI-C (odpi)](https://github.com/oracle/odpi) | 26.1.0 | source tree `odpi/` | пин `v26.1.0` (@ 4c54feef); `DPI_MAJOR_VERSION 26`, `DPI_MINOR_VERSION 1`, `DPI_VERSION_SUFFIX` пуст |
 
