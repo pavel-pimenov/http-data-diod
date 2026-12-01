@@ -7,27 +7,25 @@
 #include <prometheus/gauge.h>
 
 void CircuitBreaker::set_gauge(prometheus::Gauge &gauge) {
-  m_gauge = gauge;
+  m_gauge.assign(gauge);
   update_gauge();
 }
 
 void CircuitBreaker::set_counters(
     prometheus::Family<prometheus::Counter> &transitions,
     prometheus::Counter &rejected) {
-  m_transitions = transitions;
-  m_rejected = rejected;
+  m_transitions.assign(transitions);
+  m_rejected.assign(rejected);
 }
 
 void CircuitBreaker::record_transition(const char *to) {
-  if (m_transitions.has_value()) {
-    m_transitions->get().Add({{"to", to}}).Increment();
-  }
+  m_transitions.apply([to](prometheus::Family<prometheus::Counter> &family) {
+    family.Add({{"to", to}}).Increment();
+  });
 }
 
 void CircuitBreaker::update_gauge() {
-  if (m_gauge.has_value()) {
-    m_gauge->get().Set(static_cast<double>(m_state.load()));
-  }
+  m_gauge.set(static_cast<double>(m_state.load()));
 }
 
 bool CircuitBreaker::allow_request() {
@@ -57,9 +55,7 @@ bool CircuitBreaker::allow_request() {
     // unless it is still OPEN.
     return m_state.load() != State::OPEN;
   }
-  if (m_rejected.has_value()) {
-    m_rejected->get().Increment();
-  }
+  m_rejected.increment();
   return false;
 }
 

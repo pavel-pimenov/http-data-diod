@@ -2,11 +2,10 @@
 #define CIRCUIT_BREAKER_HPP
 
 #include "logger.hpp"
+#include "opt_metric.hpp"
 #include "time_utils.hpp"
 #include <atomic>
 #include <cstdint>
-#include <functional>
-#include <optional>
 #include <string>
 #include <prometheus/counter.h>
 #include <prometheus/family.h>
@@ -15,13 +14,12 @@
 struct CircuitBreaker {
   enum class State : std::uint8_t { CLOSED = 0, OPEN = 1, HALF_OPEN = 2 };
 
-  std::optional<std::reference_wrapper<prometheus::Gauge>> m_gauge;
+  OptMetric<prometheus::Gauge> m_gauge;
   // Optional observability hooks: transitions labelled by target state
   // ("open"/"half_open"/"closed") and requests fast-failed while OPEN. Unset in
   // unit tests that only exercise the state machine.
-  std::optional<std::reference_wrapper<prometheus::Family<prometheus::Counter>>>
-      m_transitions;
-  std::optional<std::reference_wrapper<prometheus::Counter>> m_rejected;
+  OptMetric<prometheus::Family<prometheus::Counter>> m_transitions;
+  OptMetric<prometheus::Counter> m_rejected;
   std::atomic<State> m_state{State::CLOSED};
   struct Counters {
     std::atomic<int> m_failure_count{0};

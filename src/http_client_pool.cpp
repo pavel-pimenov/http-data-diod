@@ -34,12 +34,10 @@ void HttpClientPool::set_metrics(const PoolMetrics &metrics) {
 
 void HttpClientPool::update_metrics() {
   const auto metrics = m_metrics;
-  if (metrics && metrics->m_active_clients) {
-    metrics->m_active_clients->get().Set(
+  if (metrics) {
+    metrics->m_active_clients.set(
         static_cast<double>(m_counters->m_active_clients.load()));
-  }
-  if (metrics && metrics->m_available_clients) {
-    metrics->m_available_clients->get().Set(
+    metrics->m_available_clients.set(
         static_cast<double>(m_state.m_available_connections.size()));
   }
 }
@@ -71,8 +69,8 @@ std::unique_ptr<HttpClient> HttpClientPool::acquire_connection() {
           "HttpClientPool: acquire timeout after {}s (max_size={}, total={})",
           m_config.m_acquire_timeout_seconds, m_config.m_max_pool_size, m_counters->m_total_clients.load());
 
-      if (m_metrics && m_metrics->m_acquisition_timeouts) {
-        m_metrics->m_acquisition_timeouts->get().Increment();
+      if (m_metrics) {
+        m_metrics->m_acquisition_timeouts.increment();
       }
 
       throw std::runtime_error(
@@ -114,8 +112,8 @@ std::unique_ptr<HttpClient> HttpClientPool::acquire_connection() {
     }
     counters->m_total_clients--;
     counters->m_active_clients--;
-    if (metrics && metrics->m_active_clients) {
-      metrics->m_active_clients->get().Set(
+    if (metrics) {
+      metrics->m_active_clients.set(
           static_cast<double>(counters->m_active_clients.load()));
     }
     Logger::debug("HttpClientPool: connection dropped without release, slot "
@@ -142,8 +140,8 @@ std::unique_ptr<HttpClient> HttpClientPool::try_acquire_from_queue(
                       m_config.m_max_idle_time) {
       m_counters->m_total_clients--;
       m_counters->m_stale_evictions++;
-      if (m_metrics && m_metrics->m_stale_evictions) {
-        m_metrics->m_stale_evictions->get().Increment();
+      if (m_metrics) {
+        m_metrics->m_stale_evictions.increment();
       }
       Logger::warn("HttpClientPool: evicting stale connection (idle > {}s), "
                    "stale_evictions={}",
@@ -214,8 +212,8 @@ void HttpClientPool::release_connection(std::unique_ptr<HttpClient> client) {
 
   update_metrics();
 
-  if (m_metrics && m_metrics->m_releases) {
-    m_metrics->m_releases->get().Increment();
+  if (m_metrics) {
+    m_metrics->m_releases.increment();
   }
 }
 
@@ -226,14 +224,12 @@ size_t HttpClientPool::available_count() const {
 
 void HttpClientPool::record_acquisition(
     std::chrono::steady_clock::time_point start_time) {
-  if (m_metrics && m_metrics->m_acquisitions) {
-    m_metrics->m_acquisitions->get().Increment();
+  if (!m_metrics) {
+    return;
   }
-
-  if (m_metrics && m_metrics->m_acquisition_duration) {
-    const auto duration = std::chrono::duration<double>(
-                              std::chrono::steady_clock::now() - start_time)
-                              .count();
-    m_metrics->m_acquisition_duration->get().Observe(duration);
-  }
+  m_metrics->m_acquisitions.increment();
+  const auto duration = std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - start_time)
+                            .count();
+  m_metrics->m_acquisition_duration.observe(duration);
 }

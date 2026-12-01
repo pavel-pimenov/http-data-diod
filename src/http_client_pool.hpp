@@ -3,13 +3,13 @@
 
 #include "constants.hpp"
 #include "http_client.hpp"
+#include "opt_metric.hpp"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <queue>
 
 #include <prometheus/counter.h>
@@ -17,16 +17,17 @@
 #include <prometheus/histogram.h>
 
 // Optional Prometheus metrics wiring for the pool (each slot may be unset when
-// the corresponding metric is not tracked).
+// the corresponding metric is not tracked). OptMetric wraps the optional
+// reference so callers use increment()/observe()/set() without the repeated
+// `if (m_metrics && m_metrics->m_x)` guard.
 struct PoolMetrics {
-  std::optional<std::reference_wrapper<prometheus::Gauge>> m_active_clients;
-  std::optional<std::reference_wrapper<prometheus::Gauge>> m_available_clients;
-  std::optional<std::reference_wrapper<prometheus::Counter>> m_acquisitions;
-  std::optional<std::reference_wrapper<prometheus::Counter>> m_releases;
-  std::optional<std::reference_wrapper<prometheus::Counter>> m_acquisition_timeouts;
-  std::optional<std::reference_wrapper<prometheus::Histogram>>
-      m_acquisition_duration;
-  std::optional<std::reference_wrapper<prometheus::Counter>> m_stale_evictions;
+  OptMetric<prometheus::Gauge> m_active_clients;
+  OptMetric<prometheus::Gauge> m_available_clients;
+  OptMetric<prometheus::Counter> m_acquisitions;
+  OptMetric<prometheus::Counter> m_releases;
+  OptMetric<prometheus::Counter> m_acquisition_timeouts;
+  OptMetric<prometheus::Histogram> m_acquisition_duration;
+  OptMetric<prometheus::Counter> m_stale_evictions;
 };
 
 // Optimized HTTP Client Pool with per-host connection reuse
