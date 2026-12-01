@@ -1394,6 +1394,42 @@ TEST_CASE("ResponseBuilder: non-binary envelope keeps upstream Content-Type",
               .histogram.sample_sum == static_cast<double>(res.body.size()));
 }
 
+TEST_CASE("JsonUtils: parse_nats_response_body decodes non-binary envelope",
+          "[json-utils]") {
+  const json env = build_nats_response_envelope(
+      200, "req", R"({"ok":true})", 0, false, "application/json",
+      json::object(), "");
+  const ParsedNatsBody parsed = parse_nats_response_body(env);
+  REQUIRE(parsed.m_status == 200);
+  REQUIRE(parsed.m_is_binary == false);
+  REQUIRE(parsed.m_content_type == "application/json");
+  REQUIRE(parsed.m_body == R"({"ok":true})");
+}
+
+TEST_CASE("JsonUtils: parse_nats_response_body decodes binary base64 body",
+          "[json-utils]") {
+  const std::string raw_binary("\x00\x01\x02\xff\xfe", 5);
+  const json env = build_nats_response_envelope(
+      200, "req", base64::encode(raw_binary), 0, true,
+      "application/octet-stream", json::object(), "");
+  const ParsedNatsBody parsed = parse_nats_response_body(env);
+  REQUIRE(parsed.m_status == 200);
+  REQUIRE(parsed.m_is_binary == true);
+  REQUIRE(parsed.m_content_type == "application/octet-stream");
+  REQUIRE(parsed.m_body == raw_binary);
+}
+
+TEST_CASE("JsonUtils: parse_nats_response_body missing status -> 500",
+          "[json-utils]") {
+  const json env = json::object(
+      {{NatsResponseContract::kBody, "resp"},
+       {NatsResponseContract::kBodyIsBinary, false},
+       {NatsResponseContract::kBodyContentType, "application/json"}});
+  const ParsedNatsBody parsed = parse_nats_response_body(env);
+  REQUIRE(parsed.m_status == http_status::kInternalServerError);
+  REQUIRE(parsed.m_body == "resp");
+}
+
 TEST_CASE("JsonUtils: get_body_* tolerate missing pieces", "[json-utils]") {
   json const env;
   REQUIRE(get_response_body(env).empty());

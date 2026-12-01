@@ -1,6 +1,8 @@
 #ifndef JSON_UTILS_HPP
 #define JSON_UTILS_HPP
 
+#include "base64_utils.hpp"
+#include "constants.hpp"
 #include <cstdint>
 #include <expected>
 #include <nlohmann/json.hpp>
@@ -234,6 +236,31 @@ inline bool get_body_bool(const json &j, const std::string &key,
 inline int get_body_int(const json &j, const std::string &key,
                         int fallback = 0) {
   return JsonUtils::safe_get_int(get_response_body(j), key, fallback);
+}
+
+// Parsed worker->proxy NATS response: status, content type, binary flag and the
+// decoded response body (base64 already expanded for binary bodies). Centralises
+// the repeated status/is_binary/content_type/response extraction that
+// response_builder and the proxy response cache both do, so the contract shape
+// stays in one testable place — and binary bodies are decoded consistently in
+// every reader (the cache path previously skipped the base64 step).
+struct ParsedNatsBody {
+  int m_status = http_status::kOk;
+  bool m_is_binary = false;
+  std::string m_content_type;
+  std::string m_body;
+};
+
+inline ParsedNatsBody parse_nats_response_body(const json &j) {
+  ParsedNatsBody out;
+  const auto &l2_response = get_body_response_ref(j);
+  out.m_status = JsonUtils::safe_get_int(
+      j, NatsResponseContract::kStatus, http_status::kInternalServerError);
+  out.m_is_binary = get_body_bool(j, NatsResponseContract::kBodyIsBinary);
+  out.m_content_type = get_body_string(
+      j, NatsResponseContract::kBodyContentType, "application/json");
+  out.m_body = base64::decode_if_binary(l2_response, out.m_is_binary);
+  return out;
 }
 
 #endif

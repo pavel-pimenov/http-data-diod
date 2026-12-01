@@ -1,5 +1,4 @@
 #include "response_builder.hpp"
-#include "base64_utils.hpp"
 #include "common_utils.hpp"
 #include "constants.hpp"
 #include "app_context.hpp"
@@ -27,34 +26,22 @@ void set_response_content(httplib::Response &res,
     return;
   }
 
-  // Extract the actual response from l2-server without deep-copying the JSON
-  // body string (parsed_response_data outlives the reference below)
-  const auto &l2_response = get_body_response_ref(parsed_response_data);
-  // safe_get_int: a worker envelope that somehow lacks status_code must produce
-  // a 500, never throw (nlohmann operator[] on a const object throws
-  // out_of_range, which would escape into the httplib handler thread).
-  const int status_code = JsonUtils::safe_get_int(
-      parsed_response_data, NatsResponseContract::kStatus,
-      http_status::kInternalServerError);
+  // Parse the worker->proxy NATS response once: status, content type, binary
+  // flag and the (base64-decoded) response body. safe_get_int inside the helper
+  // means a worker envelope that lacks status_code yields a 500, never throws
+  // (nlohmann operator[] on a const object throws out_of_range, which would
+  // escape into the httplib handler thread).
+  const ParsedNatsBody parsed = parse_nats_response_body(parsed_response_data);
+  const int status_code = parsed.m_status;
+  const bool is_binary = parsed.m_is_binary;
+  const std::string &content_type = parsed.m_content_type;
+  const std::string &response_body = parsed.m_body;
   res.status = status_code;
 
-  // Check if response contains binary data (base64 encoded)
-  const bool is_binary =
-      get_body_bool(parsed_response_data, NatsResponseContract::kBodyIsBinary);
-  const std::string content_type = get_body_string(
-      parsed_response_data, NatsResponseContract::kBodyContentType,
-      "application/json");
-
-  // For binary data, decode from base64 into a separate buffer
-  // Base64 decode using libbase64 library (faster than manual implementation)
-  const std::string decoded_binary_response =
-      base64::decode_if_binary(l2_response, is_binary);
   if (is_binary) {
     Logger::debug("Proxy decoded binary response, size={}",
-                  decoded_binary_response.size());
+                  response_body.size());
   }
-  const std::string &response_body =
-      is_binary ? decoded_binary_response : l2_response;
 
   increment_and_log_response_sent(ctx.m_proxy.m_metrics->m_bytes_sent, "Proxy",
                                   request_id, status_code);

@@ -265,20 +265,15 @@ void RequestHandler::process_request(const std::string &method,
   // Send response to client
   if (parse_result) {
     // Store the successful (HTTP 200) response in the cache before sending, so
-    // a subsequent identical POST is served from the cache.
+    // a subsequent identical POST is served from the cache. The parsed body is
+    // decoded via the shared helper, so binary responses are handled the same
+    // way as the normal response path (they are simply not cached).
     if (cache_enabled) {
-      const int resp_status = JsonUtils::safe_get_int(
-          *parse_result, NatsResponseContract::kStatus,
-          http_status::kInternalServerError);
-      const bool is_binary = get_body_bool(
-          *parse_result, NatsResponseContract::kBodyIsBinary);
-      const std::string content_type = get_body_string(
-          *parse_result, NatsResponseContract::kBodyContentType,
-          "application/json");
-      const auto &l2_response = get_body_response_ref(*parse_result);
-      if (!is_binary) {
+      const ParsedNatsBody parsed = parse_nats_response_body(*parse_result);
+      if (!parsed.m_is_binary) {
         m_ctx.m_proxy.m_response_cache->put(
-            method, path, body, resp_status, l2_response, content_type);
+            method, path, body, parsed.m_status, parsed.m_body,
+            parsed.m_content_type);
       }
     }
     send_response(res, *parse_result, request_id, trace_ctx, method, path,
