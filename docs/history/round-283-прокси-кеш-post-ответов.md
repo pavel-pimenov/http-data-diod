@@ -51,6 +51,17 @@ POST-запросы (тот же method+path+body) должны отдавать
 `GET /debug/cache` — JSON-отчёт `{enabled, entries, ttl_ms, max_entries}`; в
 не-прокси-режиме или при выключенном кеше отвечает 404.
 
+### Фильтр путей (nginx-like) и лог запросов
+
+- `PROXY_RESPONSE_CACHE_PATH_FILTER` — необязательный POSIX-regex: кешируются
+  только пути, ему соответствующие; остальные всегда MISS. Компилируется один
+  раз при старте (`std::regex` в `ProxyContext::m_response_cache_path_regex`),
+  валидируется при загрузке конфига (`is_valid_regex`). Пример для идемпотентного
+  чтения: `GantPool/GetGantDescr`.
+- `PROXY_RESPONSE_CACHE_LOG_REQUESTS` — когда `true`, каждый POST логируется с
+  `path`/`body_sha256`/`body_size`/`cacheable`, чтобы выявить одинаковые тела и
+  точно настроить кеш (какие клиенты шлют один и тот же GantPool-body).
+
 ### Юнит-тесты (`test_components.cpp`)
 
 HIT/MISS по идентичному телу, различие по method/path, не-200 не кешируются,
