@@ -34,6 +34,19 @@ inline void set_json_error_response(httplib::Response &res, int status,
   send_json_response(res, status, body);
 }
 
+// Serializes a JSON body with the replace error handler (undecodable bytes in
+// binary body samples are replaced instead of throwing out of the handler) and
+// sets application/json. The admin report endpoints (duplicates, response
+// cache) share this exact dump(2,' ',false,replace) call, so the status+dump+
+// content-type pairing lives here instead of being copied into each handler.
+inline void send_json_response_replacing(httplib::Response &res, int status,
+                                         const nlohmann::json &body) {
+  res.status = status;
+  res.set_content(body.dump(2, ' ', false,
+                           nlohmann::json::error_handler_t::replace),
+                  "application/json");
+}
+
 namespace detail {
 inline void set_health_status(httplib::Response &res, std::string_view status,
                               std::string_view service) {

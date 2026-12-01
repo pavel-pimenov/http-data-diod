@@ -123,18 +123,16 @@ void RequestHandler::handle_duplicates(httplib::Response &res) const {
   // Simple report of duplicate POST requests detected from clients. When the
   // detector is absent (non-proxy mode) or disabled this endpoint answers 404
   // so callers can distinguish "not supported here" from "empty report".
+  // Stored body samples may be binary (raw-body pass-through mode), which is
+  // not valid UTF-8: replace undecodable bytes instead of throwing out of the
+  // handler.
   if (!m_ctx.m_proxy.m_duplicate_detector) {
     set_json_error_response(res, http_status::kNotFound,
                             "duplicate detection not available in this mode");
     return;
   }
-  res.status = http_status::kOk;
-  // Stored body samples may be binary (raw-body pass-through mode), which is
-  // not valid UTF-8: replace undecodable bytes instead of throwing out of the
-  // handler.
-  res.set_content(m_ctx.m_proxy.m_duplicate_detector->report().dump(
-                      2, ' ', false, nlohmann::json::error_handler_t::replace),
-                  "application/json");
+  send_json_response_replacing(res, http_status::kOk,
+                               m_ctx.m_proxy.m_duplicate_detector->report());
 }
 
 void RequestHandler::handle_response_cache(httplib::Response &res) const {
@@ -146,8 +144,6 @@ void RequestHandler::handle_response_cache(httplib::Response &res) const {
                             "response cache not available in this mode");
     return;
   }
-  res.status = http_status::kOk;
-  res.set_content(m_ctx.m_proxy.m_response_cache->report().dump(
-                      2, ' ', false, nlohmann::json::error_handler_t::replace),
-                  "application/json");
+  send_json_response_replacing(res, http_status::kOk,
+                               m_ctx.m_proxy.m_response_cache->report());
 }
