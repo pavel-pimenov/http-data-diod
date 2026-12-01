@@ -1222,6 +1222,30 @@ TEST_CASE("JsonUtils: safe_get_bool", "[json-utils]") {
   REQUIRE(JsonUtils::safe_get_bool(j, "num", true) == true);
 }
 
+TEST_CASE("JsonUtils: templated safe_get<T> matches typed wrappers",
+          "[json-utils]") {
+  json const j = {{"key", "value"}, {"num", 42}, {"flag", true}};
+  REQUIRE(JsonUtils::safe_get<std::string>(j, "key", "d") == "value");
+  REQUIRE(JsonUtils::safe_get<std::string>(j, "missing", "d") == "d");
+  REQUIRE(JsonUtils::safe_get<int>(j, "num", -1) == 42);
+  REQUIRE(JsonUtils::safe_get<int>(j, "key", -1) == -1);
+  REQUIRE(JsonUtils::safe_get<bool>(j, "flag", false) == true);
+  REQUIRE(JsonUtils::safe_get<bool>(j, "missing", true) == true);
+}
+
+TEST_CASE("JsonUtils: templated get_body<T> navigates envelope",
+          "[json-utils]") {
+  json const env =
+      build_nats_response_envelope(200, "req", "resp", 0, false,
+                                   "application/json", json::object(), "");
+  REQUIRE(get_body<std::string>(env, NatsResponseContract::kBodyContentType,
+                                "def") == "application/json");
+  REQUIRE(get_body<bool>(env, NatsResponseContract::kBodyIsBinary, true) ==
+          false);
+  REQUIRE(get_body<int>(env, NatsResponseContract::kBodyTimestamp, -1) == 0);
+  REQUIRE(get_body<std::string>(env, "missing", "def") == "def");
+}
+
 TEST_CASE("JsonUtils: get_string_or matches json::value semantics",
           "[json-utils]") {
   json const j = {{"key", "value"}, {"empty", ""}, {"num", 42}};

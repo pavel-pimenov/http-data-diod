@@ -9,8 +9,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 using json = nlohmann::json;
+
+// Dependent-false idiom for static_assert inside if constexpr branches: makes
+// the "unsupported type" branch of safe_get<T> fail only when instantiated.
+template <typename T>
+inline constexpr bool dependent_false = false;
 
 // JSON-contract key names shared between the proxy and the worker (NATS mode).
 // Centralising them means a rename in one participant can no longer silently
@@ -107,31 +113,44 @@ public:
     }
   }
 
+  // Typed safe lookup: returns the value at `key` when present and of type T,
+  // otherwise the fallback. The single templated core behind safe_get_* below
+  // (find -> type check -> get<T> -> fallback). This vendored nlohmann/json
+  // predates the templated `is<T>()`, so the type dispatch is done with
+  // if constexpr over the concrete checks (is_string/is_number_integer/
+  // is_boolean); only the three supported types are instantiated by the
+  // wrappers below.
+  template <typename T>
+  static T safe_get(const json &j, const std::string &key, const T &fallback) {
+    const auto it = j.find(key);
+    if (it == j.end()) {
+      return fallback;
+    }
+    if constexpr (std::is_same_v<T, std::string>) {
+      return it->is_string() ? it->get<std::string>() : fallback;
+    } else if constexpr (std::is_same_v<T, int>) {
+      return it->is_number_integer() ? it->get<int>() : fallback;
+    } else if constexpr (std::is_same_v<T, bool>) {
+      return it->is_boolean() ? it->get<bool>() : fallback;
+    } else {
+      static_assert(dependent_false<T>,
+                    "safe_get<T> supports std::string, int and bool only");
+    }
+  }
+
   static std::string safe_get_string(const json &j, const std::string &key,
                                      const std::string &fallback = "") {
-    const auto it = j.find(key);
-    if (it != j.end() && it->is_string()) {
-      return it->get<std::string>();
-    }
-    return fallback;
+    return safe_get<std::string>(j, key, fallback);
   }
 
   static int safe_get_int(const json &j, const std::string &key,
                           int fallback = 0) {
-    const auto it = j.find(key);
-    if (it != j.end() && it->is_number_integer()) {
-      return it->get<int>();
-    }
-    return fallback;
+    return safe_get<int>(j, key, fallback);
   }
 
   static bool safe_get_bool(const json &j, const std::string &key,
                             bool fallback = false) {
-    const auto it = j.find(key);
-    if (it != j.end() && it->is_boolean()) {
-      return it->get<bool>();
-    }
-    return fallback;
+    return safe_get<bool>(j, key, fallback);
   }
 
   static std::string get_string_or(const json &j, const std::string &key,
@@ -222,20 +241,28 @@ inline const std::string &get_body_response_ref(const json &j) {
   return g_empty;
 }
 
+// Typed lookup of a field from the nested body object with a fallback. The
+// templated core behind get_body_*; the concrete wrappers keep the explicit
+// types for existing call sites.
+template <typename T>
+inline T get_body(const json &j, const std::string &key, const T &fallback) {
+  return JsonUtils::safe_get<T>(get_response_body(j), key, fallback);
+}
+
 // Fetch a string/bool field from the nested body object with a fallback.
 inline std::string get_body_string(const json &j, const std::string &key,
                                    const std::string &fallback = "") {
-  return JsonUtils::safe_get_string(get_response_body(j), key, fallback);
+  return get_body<std::string>(j, key, fallback);
 }
 
 inline bool get_body_bool(const json &j, const std::string &key,
                           bool fallback = false) {
-  return JsonUtils::safe_get_bool(get_response_body(j), key, fallback);
+  return get_body<bool>(j, key, fallback);
 }
 
 inline int get_body_int(const json &j, const std::string &key,
                         int fallback = 0) {
-  return JsonUtils::safe_get_int(get_response_body(j), key, fallback);
+  return get_body<int>(j, key, fallback);
 }
 
 // Parsed worker->proxy NATS response: status, content type, binary flag and the
