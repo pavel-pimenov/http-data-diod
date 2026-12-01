@@ -579,9 +579,9 @@ services:
       # Duplicate POST detection (report on GET /debug/duplicates)
       - DUPLICATE_DETECTION_ENABLED=${DUPLICATE_DETECTION_ENABLED:-true}
       - DUPLICATE_DETECTION_TOP_N=${DUPLICATE_DETECTION_TOP_N:-100}
-      - DUPLICATE_DETECTION_MAX_ENTRIES=${DUPLICATE_DETECTION_MAX_ENTRIES:-1000}
+      - DUPLICATE_DETECTION_MAX_ENTRIES=${DUPLICATE_DETECTION_MAX_ENTRIES:-5000}
       - DUPLICATE_DETECTION_MAX_BODY_BYTES=${DUPLICATE_DETECTION_MAX_BODY_BYTES:-500}
-      - DUPLICATE_DETECTION_TTL_MS=${DUPLICATE_DETECTION_TTL_MS:-60000}
+      - DUPLICATE_DETECTION_TTL_MS=${DUPLICATE_DETECTION_TTL_MS:-30000}
       # Log every N duplicate POST bodies from the same client_id (0 = off)
       - DUPLICATE_LOG_THRESHOLD=${DUPLICATE_LOG_THRESHOLD:-5}
       # Bound on client ids tracked by the duplicate detector (0 = unbounded);
@@ -718,7 +718,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - LOG_FORMAT=${LOG_FORMAT:-text}
       # Optimized timeouts for faster failure detection
-      - HTTP_POOL_SIZE=${HTTP_POOL_SIZE:-128}
+      - HTTP_POOL_SIZE=${HTTP_POOL_SIZE:-256}
       - HTTP_POOL_IDLE_TIMEOUT_SECONDS=${HTTP_POOL_IDLE_TIMEOUT_SECONDS:-300}
       # Upstream HTTP backend. Defaults to the bundled l2-server test stub;
       # L2_SERVER_URLS overrides it with a JSON array of real upstreams.
@@ -727,7 +727,7 @@ services:
       - L2_SERVER_PORT=${L2_SERVER_PORT:-8088}
       - L2_SERVER_URLS=${L2_SERVER_URLS:-}
       - HTTP_TIMEOUT_SECONDS=10
-      - L2_WORKER_THREADS=${L2_WORKER_THREADS:-128}
+      - L2_WORKER_THREADS=${L2_WORKER_THREADS:-256}
       - L2_WORKER_QUEUE_SIZE=${L2_WORKER_QUEUE_SIZE:-0}
       - MAX_RETRIES=1
       # Dedup cache for duplicate NATS requests (DEDUP_ENABLED=true enables at-most-once L2)
