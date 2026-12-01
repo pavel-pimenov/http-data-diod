@@ -5,12 +5,19 @@ import os
 SOURCE_EXTS = [
     '.c', '.cpp', '.cxx', '.cc',
     '.h', '.hpp', '.hxx', '.hh', '.json', '.md', '.py', '.sh', '.txt', '.yaml',
-    '.yml', '.inl', '.conf', '.supp', '.gitignore'
+    '.yml', '.inl', '.conf', '.supp', '.in', '.rst'
 ]
+
+# Extensionless files matched by exact name: os.path.splitext() returns ext ''
+# for them, so no extension list can ever catch them. This is how LICENSE and
+# .gitignore escaped the loop and stayed CRLF.
+SOURCE_NAMES = {'LICENSE', '.gitignore'}
 
 def is_source_file(filename):
     _, ext = os.path.splitext(filename)
-    return ext.lower() in SOURCE_EXTS
+    if ext.lower() in SOURCE_EXTS:
+        return True
+    return filename in SOURCE_NAMES
 
 def dos2unix_inplace(filepath):
     try:

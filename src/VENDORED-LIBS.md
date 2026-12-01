@@ -56,6 +56,17 @@ git-клона): апгрейд — вручную, распаковать ар�
 - Локально пропатчены (правки эти нужно сохранить при апгрейде):
   `json/nlohmann/json.hpp`, `json/nlohmann/json_fwd.hpp` (NOLINT, GCC modules
   workaround), `nats/CMakeLists.txt` (примеры/тесты за опциями).
+- `nats/CMakeLists.txt` из-за строки выше скрипт при апгрейде целиком не
+  перезаписывает, поэтому блок версии (`NATS_VERSION_MINOR`,
+  `NATS_VERSION_SUFFIX`, `NATS_VERSION_REQUIRED_NUMBER`) сверяется с пином
+  руками: при апгрейде nats.c до v3.15.0 там залипала `3.14.0-beta`
+  (round 279). На сборку это не влияло — `configure_file(version.h.in)`
+  стоит под выключенным по умолчанию `NATS_UPDATE_VERSION`, а штатный
+  `src/nats/src/version.h` приезжал из апстрима.
+- Перевод строк: репозиторий LF-only. Помимо расширений, `LICENSE`, `*.in`
+  и `*.rst` закреплены в `.gitattributes` (`text eol=lf`), а
+  `dos2unix-recursive.py` ловит их через `SOURCE_EXTS`/`SOURCE_NAMES`
+  (файлы без расширения матчатся по имени).
 - Файлы, которых нет в git-дереве апстрима, поэтому `--prune` их удаляет —
   перечислены в `PATCHED` скрипта (там же причина): `core_export.h` в
   prometheus-cpp генерируется его CMake.
