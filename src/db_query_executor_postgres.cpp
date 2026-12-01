@@ -134,6 +134,20 @@ struct PostgresQueryExecutor::Impl {
     update_pool_gauges_locked();
   }
 
+  // RAII guard returning a pooled connection on every exit path (success,
+  // early return or exception). Replaces the ~10 hand-written release_conn
+  // calls in execute_query/stream_query/ping, so a future early return can no
+  // longer leak a connection. Mirrors OracleQueryExecutor::ConnGuard.
+  struct ConnGuard {
+    Impl *m_self = nullptr;
+    PGconn *m_conn = nullptr;
+    ~ConnGuard() {
+      if (m_self && m_conn) {
+        m_self->release_conn(m_conn);
+      }
+    }
+  };
+
   static std::string trim_copy(const char *text) {
     return text == nullptr ? std::string() : trim_trailing(text, "\r\n ");
   }
@@ -204,13 +218,14 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
     return make_db_unavailable(status_code);
   }
   PGconn *conn = *maybe_conn;
+  // RAII: conn is returned to the pool on every exit path below.
+  const Impl::ConnGuard guard{m_impl.get(), conn};
 
   const int effective_timeout =
       resolve_positive_or(timeout_ms, m_impl->m_db.m_query_timeout_ms);
   const std::string timeout_error =
       Impl::set_statement_timeout(conn, effective_timeout);
   if (!timeout_error.empty()) {
-    m_impl->release_conn(conn);
     return make_db_sql_error(status_code,
                              "Failed to set statement timeout: " +
                                  timeout_error);
@@ -240,7 +255,6 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
     const auto message = Impl::trim_copy(PQresultErrorMessage(res));
     count_query_error(Impl::sqlstate_class(res));
     PQclear(res);
-    m_impl->release_conn(conn);
     return make_db_sql_error(status_code, message);
   }
 
@@ -248,7 +262,6 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
   const int num_tuples = PQntuples(res);
   if (num_fields == 0) {
     PQclear(res);
-    m_impl->release_conn(conn);
     return make_db_sql_error(status_code, "Statement returned no result set");
   }
 
@@ -278,7 +291,6 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
   }
   const json columns_json = make_db_columns_json(name_type);
   PQclear(res);
-  m_impl->release_conn(conn);
   return build_query_response(columns_json, rows, start_ms);
 }
 
@@ -295,13 +307,14 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
     return 0;
   }
   PGconn *conn = *maybe_conn;
+  // RAII: conn is returned to the pool on every exit path below.
+  const Impl::ConnGuard guard{m_impl.get(), conn};
 
   const int effective_timeout =
       resolve_positive_or(timeout_ms, m_impl->m_db.m_query_timeout_ms);
   const std::string timeout_error =
       Impl::set_statement_timeout(conn, effective_timeout);
   if (!timeout_error.empty()) {
-    m_impl->release_conn(conn);
     status_code = http_status::kUnprocessableEntity;
     return 0;
   }
@@ -344,7 +357,6 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
     const auto message = Impl::trim_copy(PQresultErrorMessage(res));
     count_query_error(Impl::sqlstate_class(res));
     PQclear(res);
-    m_impl->release_conn(conn);
     status_code = http_status::kUnprocessableEntity;
     return 0;
   }
@@ -353,7 +365,6 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
   const int num_tuples = PQntuples(res);
   if (num_fields == 0) {
     PQclear(res);
-    m_impl->release_conn(conn);
     status_code = http_status::kUnprocessableEntity;
     return 0;
   }
@@ -388,7 +399,6 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
   }
 
   PQclear(res);
-  m_impl->release_conn(conn);
   return row_count;
 }
 
@@ -398,6 +408,8 @@ bool PostgresQueryExecutor::ping(int timeout_ms) {
     return false;
   }
   PGconn *conn = *maybe_conn;
+  // RAII: conn is returned to the pool on every exit path below.
+  const Impl::ConnGuard guard{m_impl.get(), conn};
   const int effective_timeout =
       resolve_positive_or(timeout_ms, m_impl->m_db.m_query_timeout_ms);
   // Apply statement_timeout even to ping so an overloaded PG does not block a
@@ -407,7 +419,6 @@ bool PostgresQueryExecutor::ping(int timeout_ms) {
   if (!timeout_error.empty()) {
     Logger::warn("DB executor '{}': ping failed to set statement_timeout",
                  m_impl->m_db.m_name);
-    m_impl->release_conn(conn);
     return false;
   }
   PGresult *res = PQexec(conn, "SELECT 1");
@@ -420,6 +431,5 @@ bool PostgresQueryExecutor::ping(int timeout_ms) {
   if (res) {
     PQclear(res);
   }
-  m_impl->release_conn(conn);
   return ok;
 }
