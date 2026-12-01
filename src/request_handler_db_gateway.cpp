@@ -20,12 +20,11 @@
 #include <string>
 #include <nlohmann/json.hpp>
 
-// Maps an unknown-db error into a ready-to-send HTTP response.
+// Maps an unknown-db error into a ready-to-send HTTP response. Delegates the
+// status+content-type pairing to send_json_response so the two never drift.
 void send_db_error(httplib::Response &res, int status, const std::string &code,
                    const std::string &message) {
-  res.status = status;
-  res.set_content(make_db_error_body(code, message).dump(),
-                  "application/json");
+  send_json_response(res, status, make_db_error_body(code, message));
 }
 
 void RequestHandler::handle_db_gateway(const httplib::Request &req,
