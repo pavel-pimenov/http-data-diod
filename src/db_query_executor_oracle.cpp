@@ -421,6 +421,18 @@ PreparedStmt prepare_and_execute(dpiContext *ctx, dpiConn *conn,
   return out;
 }
 
+// Builds the DbResponseContract columns JSON from an Oracle column plan; the
+// name/type loop was duplicated at the tail of execute_query and stream_query.
+json oracle_columns_json(const std::vector<ColumnPlan> &columns) {
+  std::vector<std::pair<std::string, std::string>> name_type;
+  name_type.reserve(columns.size());
+  for (const auto &column : columns) {
+    name_type.emplace_back(column.m_name,
+                           oracle_type_name(column.m_oracle_type));
+  }
+  return make_db_columns_json(name_type);
+}
+
 // Fetches one row into a JSON array using the column plan. Returns nullopt
 // when a value read fails (caller then reports an error); otherwise the row.
 std::optional<json> extract_oracle_row(dpiContext *ctx,
@@ -600,13 +612,7 @@ json OracleQueryExecutor::execute_query(const std::string &sql,
     }
   }
 
-  std::vector<std::pair<std::string, std::string>> name_type;
-  name_type.reserve(columns.size());
-  for (const auto &column : columns) {
-    name_type.emplace_back(column.m_name,
-                           oracle_type_name(column.m_oracle_type));
-  }
-  const json columns_json = make_db_columns_json(name_type);
+  const json columns_json = oracle_columns_json(columns);
   return build_query_response(columns_json, rows, start_ms);
 }
 
@@ -640,13 +646,7 @@ int OracleQueryExecutor::stream_query(const std::string &sql,
   const auto &columns = ps.m_columns;
   const uint32_t num_query_columns = static_cast<uint32_t>(columns.size());
 
-  std::vector<std::pair<std::string, std::string>> name_type;
-  name_type.reserve(columns.size());
-  for (const auto &column : columns) {
-    name_type.emplace_back(column.m_name,
-                           oracle_type_name(column.m_oracle_type));
-  }
-  columns_out = make_db_columns_json(name_type);
+  columns_out = oracle_columns_json(columns);
 
   int found = 0;
   uint32_t buffer_row_index = 0;
