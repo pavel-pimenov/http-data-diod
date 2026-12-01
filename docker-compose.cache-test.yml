@@ -1,0 +1,213 @@
+# docker-compose.cache-test.yml
+# Изолированный стенд для воспроизведения и отладки 503-ов при включении
+# кеширования POST-запросов в nginx (см. docs/history/round-282).
+#
+# Цепочка:  client -> nginx (POST_CACHE) -> l2-proxy -> NATS -> l2-worker -> l2-server(stub)
+#
+# Запуск:
+#   ./rebuild-and-run.sh                     # сначала собрать образы (l2-proxy/l2-worker/l2-server)
+#   docker compose -f docker-compose.cache-test.yml up -d
+#   python3 tests/test_datahub_benchmark_k2_dynamic_heat_number_with_auth.py \
+#     --url http://localhost:28443/DataHubRobots/DataHubSrv --total 1000 --concurrency 100
+#
+# Остановка: docker compose -f docker-compose.cache-test.yml down
+#
+# Отдельный nginx-порт 28443, чтобы не конфликтовать со штатным nginx (29003)
+# и не трогать старые тесты.
+
+services:
+  nats-server:
+    container_name: cache-test-nats
+    image: nats:2.15.3-alpine
+    restart: unless-stopped
+    environment:
+      - NATS_ENABLE_TLS=false
+    command: >
+      sh -c "CONF=/etc/nats/nats-notls.conf;
+        if [ \"$${NATS_ENABLE_TLS}\" = \"true\" ]; then CONF=/etc/nats/nats.conf; fi;
+        exec nats-server -c \"$${CONF}\""
+    volumes:
+      - ./nats/nats.conf:/etc/nats/nats.conf:ro
+      - ./nats/nats-notls.conf:/etc/nats/nats-notls.conf:ro
+      - ./certs_nats:/etc/nats/certs_nats:ro
+    networks:
+      - cache_test_network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  l2-server:
+    container_name: cache-test-l2-server
+    image: http-data-diod-l2-proxy:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    volumes:
+      - ./logs:/root/logs
+    environment:
+      - MODE=l2-server
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=text
+      - L2_SERVER_PROTOCOL=http
+      - L2_SERVER_PORT=8088
+      - ENABLE_TRACING=false
+      - SENTRY_DSN=
+      # Симуляция медленного ODS-бэкенда: каждый ответ задерживается на 2s.
+      # Вместе с HTTP_TIMEOUT_SECONDS=1 у воркера это даёт таймауты -> 5 подряд
+      # триггерят circuit breaker -> 503 (воспроизведение проблемы пользователя).
+      - L2_TEST_RESPONSE_DELAY_MS=2000
+    networks:
+      - cache_test_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:8088/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  l2-proxy:
+    container_name: cache-test-l2-proxy
+    image: http-data-diod-l2-proxy:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    volumes:
+      - ./logs:/root/logs
+    environment:
+      - PROXY_PORT=8888
+      - PROXY_PROTOCOL=http
+      - MODE=proxy
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=json
+      - ENABLE_TRACING=false
+      - SENTRY_DSN=
+      # Отключаем rate-limiting, чтобы не вмешивался в бенчмарк
+      - ENABLE_PER_IP_RATE_LIMITING=false
+      - ENABLE_GLOBAL_RATE_LIMITING=false
+      # NATS
+      - NATS_HOST=nats-server
+      - NATS_PORT=4222
+      - NATS_SUBJECT=service.proxy
+      - NATS_QUEUE_GROUP=proxy_workers
+      - NATS_TIMEOUT_MS=30000
+      - NATS_CONNECT_TIMEOUT_MS=5000
+      - NATS_TOKEN=
+      - NATS_ENABLE_TLS=false
+      # DB gateway off — стенд не имеет БД
+      - DB_QUERY_ENABLED=false
+      - DB_ORACLE_ENABLED=false
+      - DB_POSTGRES_ENABLED=false
+    networks:
+      - cache_test_network
+    depends_on:
+      nats-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:8888/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  l2-worker:
+    container_name: cache-test-l2-worker
+    image: http-data-diod-l2-proxy:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    volumes:
+      - ./logs:/root/logs
+    environment:
+      - MODE=worker
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=text
+      - ENABLE_TRACING=false
+      - SENTRY_DSN=
+      # Upstream — реальный ODS (GantPool). L2_SERVER_URLS перекрывает
+      # PROTOCOL/HOST/PORT. PROTOCOL оставляем http (иначе воркер требует
+      # собственный SSL_SERVER_CERT/KEY), а https-апстрим задаём через URLS.
+      - L2_SERVER_PROTOCOL=http
+      - L2_SERVER_HOST=l2-server
+      - L2_SERVER_PORT=8088
+      - L2_SERVER_URLS=["https://odskc2.nlmk/GantPool/GetGantDescr"]
+      - HTTP_TIMEOUT_SECONDS=10
+      - L2_WORKER_THREADS=256
+      - MAX_RETRIES=1
+      # NATS
+      - NATS_HOST=nats-server
+      - NATS_PORT=4222
+      - NATS_SUBJECT=service.proxy
+      - NATS_QUEUE_GROUP=proxy_workers
+      - NATS_TIMEOUT_MS=30000
+      - NATS_CONNECT_TIMEOUT_MS=5000
+      - NATS_TOKEN=
+      - NATS_ENABLE_TLS=false
+      # HTTPS клиент к ODS: не проверяем сертификат/hostname (самоподписанный)
+      - ENABLE_SSL_SERVER_CERTIFICATE_VERIFICATION=false
+      - ENABLE_SSL_SERVER_HOSTNAME_VERIFICATION=false
+      # DB gateway off
+      - DB_QUERY_ENABLED=false
+      - DB_ORACLE_ENABLED=false
+      - DB_POSTGRES_ENABLED=false
+    networks:
+      - cache_test_network
+    depends_on:
+      nats-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:19093/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  nginx:
+    container_name: cache-test-nginx
+    image: nginx:1.30.8-alpine
+    restart: unless-stopped
+    ports:
+      - "28443:80"
+    volumes:
+      - ./nginx-cache-test.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      l2-proxy:
+        condition: service_healthy
+    networks:
+      - cache_test_network
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  cache_test_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.26.0.0/16
