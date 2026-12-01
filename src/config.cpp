@@ -912,10 +912,10 @@ void Config::load_spider_config() {
       if (auto v = IniParser::get_key(sec, "timeout_ms")) query.m_timeout_ms = std::stoi(*v);
       if (auto v = IniParser::get_key(sec, "max_rows")) query.m_max_rows = std::stoi(*v);
       if (!query.m_name.empty() && !query.m_sql.empty() && !db_ref.empty()) {
-        const std::string db_lower = IniParser::to_lower(db_ref);
+        const std::string db_lower = ::to_lower(db_ref);
         auto it = std::find_if(dbs.begin(), dbs.end(),
                                [&](const Spider::Db &db) {
-                                 return IniParser::to_lower(db.m_name) == db_lower;
+                                 return ::to_lower(db.m_name) == db_lower;
                                });
         if (it != dbs.end()) {
           it->m_queries.push_back(std::move(query));
