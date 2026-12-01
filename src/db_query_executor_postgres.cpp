@@ -174,6 +174,60 @@ struct PostgresQueryExecutor::Impl {
     }
     return "";
   }
+
+  // A successful query result plus an error message on failure.
+  struct ExecOut {
+    PGresult *res = nullptr;
+    std::string error;
+  };
+
+  // Shared body of execute_query/stream_query: applies the statement timeout,
+  // binds params and runs PQexecParams. On success res is a live PGresult the
+  // caller must PQclear() (and it is guaranteed to be a TUPLES_OK result with
+  // at least one column); on failure res is null and error carries the message.
+  static ExecOut execute(Impl *self, PGconn *conn, const std::string &sql,
+                         const json &params, int timeout_ms) {
+    const int effective_timeout =
+        resolve_positive_or(timeout_ms, self->m_db.m_query_timeout_ms);
+    const std::string timeout_error =
+        set_statement_timeout(conn, effective_timeout);
+    if (!timeout_error.empty()) {
+      return ExecOut{nullptr, "Failed to set statement timeout: " +
+                                  timeout_error};
+    }
+
+    // Bind parameters as positional $1..$N. The text conversion lives in
+    // pg_value_utils so its per-type branches are unit-tested without libpq.
+    const auto text_values = pg_value_utils::pg_text_values(params);
+    std::vector<const char *> param_values;
+    std::vector<int> param_lengths;
+    param_values.reserve(text_values.size());
+    param_lengths.reserve(text_values.size());
+    for (const auto &value : text_values) {
+      if (value) {
+        param_values.push_back(value->c_str());
+        param_lengths.push_back(static_cast<int>(value->size()));
+      } else {
+        param_values.push_back(nullptr);
+        param_lengths.push_back(0);
+      }
+    }
+
+    PGresult *res = PQexecParams(
+        conn, sql.c_str(), static_cast<int>(param_values.size()), nullptr,
+        param_values.data(), param_lengths.data(), nullptr, 0);
+    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
+      const std::string message = trim_copy(PQresultErrorMessage(res));
+      self->m_owner->count_query_error(sqlstate_class(res));
+      PQclear(res);
+      return ExecOut{nullptr, message};
+    }
+    if (PQnfields(res) == 0) {
+      PQclear(res);
+      return ExecOut{nullptr, "Statement returned no result set"};
+    }
+    return ExecOut{res, ""};
+  }
 };
 
 PostgresQueryExecutor::PostgresQueryExecutor(DbConfig db)
@@ -221,49 +275,15 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
   // RAII: conn is returned to the pool on every exit path below.
   const Impl::ConnGuard guard{m_impl.get(), conn};
 
-  const int effective_timeout =
-      resolve_positive_or(timeout_ms, m_impl->m_db.m_query_timeout_ms);
-  const std::string timeout_error =
-      Impl::set_statement_timeout(conn, effective_timeout);
-  if (!timeout_error.empty()) {
-    return make_db_sql_error(status_code,
-                             "Failed to set statement timeout: " +
-                                 timeout_error);
+  const Impl::ExecOut exec = Impl::execute(m_impl.get(), conn, sql, params,
+                                           timeout_ms);
+  if (!exec.error.empty()) {
+    return make_db_sql_error(status_code, exec.error);
   }
-
-  // Bind parameters as positional $1..$N. The text conversion lives in
-  // pg_value_utils so its per-type branches are unit-tested without libpq.
-  const auto text_values = pg_value_utils::pg_text_values(params);
-  std::vector<const char *> param_values;
-  std::vector<int> param_lengths;
-  param_values.reserve(text_values.size());
-  param_lengths.reserve(text_values.size());
-  for (const auto &value : text_values) {
-    if (value) {
-      param_values.push_back(value->c_str());
-      param_lengths.push_back(static_cast<int>(value->size()));
-    } else {
-      param_values.push_back(nullptr);
-      param_lengths.push_back(0);
-    }
-  }
-
-  PGresult *res = PQexecParams(
-      conn, sql.c_str(), static_cast<int>(param_values.size()), nullptr,
-      param_values.data(), param_lengths.data(), nullptr, 0);
-  if (PQresultStatus(res) != PGRES_TUPLES_OK) {
-    const auto message = Impl::trim_copy(PQresultErrorMessage(res));
-    count_query_error(Impl::sqlstate_class(res));
-    PQclear(res);
-    return make_db_sql_error(status_code, message);
-  }
+  PGresult *res = exec.res;
 
   const int num_fields = PQnfields(res);
   const int num_tuples = PQntuples(res);
-  if (num_fields == 0) {
-    PQclear(res);
-    return make_db_sql_error(status_code, "Statement returned no result set");
-  }
 
   DbRowCollector rows(static_cast<size_t>(max_rows));
   for (int r = 0; r < num_tuples; ++r) {
@@ -310,64 +330,16 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
   // RAII: conn is returned to the pool on every exit path below.
   const Impl::ConnGuard guard{m_impl.get(), conn};
 
-  const int effective_timeout =
-      resolve_positive_or(timeout_ms, m_impl->m_db.m_query_timeout_ms);
-  const std::string timeout_error =
-      Impl::set_statement_timeout(conn, effective_timeout);
-  if (!timeout_error.empty()) {
+  const Impl::ExecOut exec = Impl::execute(m_impl.get(), conn, sql, params,
+                                           timeout_ms);
+  if (!exec.error.empty()) {
     status_code = http_status::kUnprocessableEntity;
     return 0;
   }
-
-  std::vector<std::string> text_values;
-  std::vector<const char *> param_values;
-  std::vector<int> param_lengths;
-  text_values.reserve(params.size());
-  param_values.reserve(params.size());
-  param_lengths.reserve(params.size());
-  for (const auto &[name, value] : params.items()) {
-    (void)name;
-    if (value.is_null()) {
-      text_values.emplace_back();
-      param_values.push_back(nullptr);
-      param_lengths.push_back(0);
-    } else if (value.is_boolean()) {
-      text_values.emplace_back(value.get<bool>() ? "t" : "f");
-      param_values.push_back(text_values.back().c_str());
-      param_lengths.push_back(static_cast<int>(text_values.back().size()));
-    } else if (value.is_number_integer()) {
-      text_values.push_back(std::to_string(value.get<int64_t>()));
-      param_values.push_back(text_values.back().c_str());
-      param_lengths.push_back(static_cast<int>(text_values.back().size()));
-    } else if (value.is_number_float()) {
-      text_values.push_back(std::to_string(value.get<double>()));
-      param_values.push_back(text_values.back().c_str());
-      param_lengths.push_back(static_cast<int>(text_values.back().size()));
-    } else if (value.is_string()) {
-      text_values.push_back(value.get<std::string>());
-      param_values.push_back(text_values.back().c_str());
-      param_lengths.push_back(static_cast<int>(text_values.back().size()));
-    }
-  }
-
-  PGresult *res = PQexecParams(
-      conn, sql.c_str(), static_cast<int>(param_values.size()), nullptr,
-      param_values.data(), param_lengths.data(), nullptr, 0);
-  if (PQresultStatus(res) != PGRES_TUPLES_OK) {
-    const auto message = Impl::trim_copy(PQresultErrorMessage(res));
-    count_query_error(Impl::sqlstate_class(res));
-    PQclear(res);
-    status_code = http_status::kUnprocessableEntity;
-    return 0;
-  }
+  PGresult *res = exec.res;
 
   const int num_fields = PQnfields(res);
   const int num_tuples = PQntuples(res);
-  if (num_fields == 0) {
-    PQclear(res);
-    status_code = http_status::kUnprocessableEntity;
-    return 0;
-  }
 
   std::vector<std::pair<std::string, std::string>> name_type;
   name_type.reserve(num_fields);
