@@ -228,6 +228,20 @@ struct PostgresQueryExecutor::Impl {
     }
     return ExecOut{res, ""};
   }
+
+  // Builds the DbResponseContract columns JSON from a PG result descriptor;
+  // the name/type loop was duplicated at the tail of execute_query and
+  // stream_query.
+  static json columns_json(PGresult *res, int num_fields) {
+    std::vector<std::pair<std::string, std::string>> name_type;
+    name_type.reserve(num_fields);
+    for (int c = 0; c < num_fields; ++c) {
+      name_type.emplace_back(
+          PQfname(res, c),
+          pg_value_utils::pg_type_name(static_cast<uint32_t>(PQftype(res, c))));
+    }
+    return make_db_columns_json(name_type);
+  }
 };
 
 PostgresQueryExecutor::PostgresQueryExecutor(DbConfig db)
@@ -302,14 +316,7 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
     }
   }
 
-  std::vector<std::pair<std::string, std::string>> name_type;
-  name_type.reserve(num_fields);
-  for (int c = 0; c < num_fields; ++c) {
-    name_type.emplace_back(
-        PQfname(res, c),
-        pg_value_utils::pg_type_name(static_cast<uint32_t>(PQftype(res, c))));
-  }
-  const json columns_json = make_db_columns_json(name_type);
+  const json columns_json = Impl::columns_json(res, num_fields);
   PQclear(res);
   return build_query_response(columns_json, rows, start_ms);
 }
@@ -341,14 +348,7 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
   const int num_fields = PQnfields(res);
   const int num_tuples = PQntuples(res);
 
-  std::vector<std::pair<std::string, std::string>> name_type;
-  name_type.reserve(num_fields);
-  for (int c = 0; c < num_fields; ++c) {
-    name_type.emplace_back(
-        PQfname(res, c),
-        pg_value_utils::pg_type_name(static_cast<uint32_t>(PQftype(res, c))));
-  }
-  columns_out = make_db_columns_json(name_type);
+  columns_out = Impl::columns_json(res, num_fields);
 
   for (int r = 0; r < num_tuples; ++r) {
     if (max_rows > 0 && row_count >= max_rows) {
