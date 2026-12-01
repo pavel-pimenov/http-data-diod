@@ -211,8 +211,18 @@ void init_proxy_components(AppContext &app_ctx) {
                 ->Add({{"reason", ResponseCache::eviction_reason_name(reason)}})
                 .Increment(static_cast<double>(count));
           });
+  // Optional POSIX-regex path filter: only matching request paths are cached.
+  // Compiled once here (validated at config load), so request handling never
+  // recompiles the regex on the hot path.
+  const std::string &path_filter =
+      app_ctx.m_config.m_proxy.m_response_cache_path_filter;
+  if (!path_filter.empty()) {
+    app_ctx.m_proxy.m_response_cache_path_regex =
+        std::make_unique<std::regex>(path_filter);
+  }
   Logger::info("Proxy POST response cache initialized: enabled={} ttl_ms={} "
-               "max_entries={}",
+               "max_entries={} path_filter='{}' log_requests={}",
                cache_options.m_enabled, cache_options.m_ttl_ms,
-               cache_options.m_max_entries);
+               cache_options.m_max_entries, path_filter,
+               app_ctx.m_config.m_proxy.m_response_cache_log_requests);
 }

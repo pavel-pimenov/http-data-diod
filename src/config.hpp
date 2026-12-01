@@ -261,6 +261,14 @@ public:
     // capacity limit (memory risk); a nonzero value evicts the least-recently
     // used entry when the map is full.
     size_t m_response_cache_max_entries{1000};
+    // Optional POSIX-regex path filter (nginx-like): when non-empty, only
+    // request paths matching it are cached (a MISS for others). Empty = all
+    // POST paths are cached. Compiled once at startup into a std::regex.
+    std::string m_response_cache_path_filter{};
+    // When true, every POST request is logged with its path, body hash and
+    // size (whether cached or not) so identical bodies can be spotted to tune
+    // the cache (e.g. which client sends the same GantPool body repeatedly).
+    bool m_response_cache_log_requests{false};
   };
 
   // Upstream l2-server HTTP endpoint(s) that the proxy (and the worker when

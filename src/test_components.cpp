@@ -343,6 +343,20 @@ TEST_CASE("Config: Tracing outage cooldown max below base fails validation",
   REQUIRE(valid == false);
 }
 
+TEST_CASE("Config: valid response-cache path filter passes validation",
+          "[config]") {
+  Config config;
+  config.m_proxy.m_response_cache_path_filter = "GantPool/GetGantDescr";
+  REQUIRE(config.validate(false) == true);
+}
+
+TEST_CASE("Config: invalid response-cache path filter fails validation",
+          "[config]") {
+  Config config;
+  config.m_proxy.m_response_cache_path_filter = "([unclosed";
+  REQUIRE(config.validate(false) == false);
+}
+
 TEST_CASE("Config: Tracing outage breaker defaults validate", "[config]") {
   Config const config;
   REQUIRE(config.m_tracing.m_outage_failure_threshold == 3);

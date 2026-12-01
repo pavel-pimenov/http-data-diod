@@ -9,6 +9,7 @@
 #include "tracing_metrics.hpp"
 #include <array>
 #include <memory>
+#include <regex>
 #include <prometheus/counter.h>
 #include <prometheus/family.h>
 #include <prometheus/gauge.h>
@@ -315,6 +316,9 @@ struct ProxyContext {
   // Proxy-side POST response cache (off by default): serves repeated identical
   // POST requests straight from a bounded TTL cache without hitting NATS.
   std::unique_ptr<ResponseCache> m_response_cache;
+  // Compiled PROXY_RESPONSE_CACHE_PATH_FILTER (POSIX regex): when set, only
+  // request paths matching it are cached. Compiled once at startup.
+  std::unique_ptr<std::regex> m_response_cache_path_regex;
   std::unique_ptr<InternalMemoryMetrics> m_internal_memory_metrics;
 };
 

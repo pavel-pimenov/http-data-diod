@@ -17,6 +17,7 @@
 #include "tracing_helpers.hpp"
 #include "url_utils.hpp"
 #include <format>
+#include <regex>
 #include <string>
 #include <nlohmann/json.hpp>
 #include <prometheus/counter.h>
@@ -189,10 +190,25 @@ void RequestHandler::process_request(const std::string &method,
 
   // Proxy-side POST response cache (off by default): check before pushing to
   // the backend. Only POST requests are considered (GETs are cheap and may be
-  // non-idempotent); the cache must be enabled and hold the key.
+  // non-idempotent); the cache must be enabled and hold the key. When a path
+  // filter is set, only paths matching it are cached (others always MISS).
+  const bool path_filtered =
+      m_ctx.m_proxy.m_response_cache_path_regex != nullptr &&
+      !std::regex_search(path,
+                         *m_ctx.m_proxy.m_response_cache_path_regex);
   const bool cache_enabled =
       method == "POST" && m_ctx.m_config.m_proxy.m_response_cache_enabled &&
-      m_ctx.m_proxy.m_response_cache != nullptr;
+      m_ctx.m_proxy.m_response_cache != nullptr && !path_filtered;
+  // Diagnostic logging: when enabled, log every POST with its path, body hash
+  // and size so identical bodies can be spotted to tune the cache (which
+  // clients send the same GantPool body repeatedly, and what differs).
+  if (method == "POST" &&
+      m_ctx.m_config.m_proxy.m_response_cache_log_requests) {
+    Logger::info("Proxy response-cache request: request_id={} path={} "
+                 "body_sha256={} body_size={} cacheable={}",
+                 request_id, path, compute_sha256_hex(body), body.size(),
+                 cache_enabled);
+  }
   if (cache_enabled) {
     int cached_status = 0;
     std::string cached_body, cached_content_type;

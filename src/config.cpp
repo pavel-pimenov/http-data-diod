@@ -13,6 +13,7 @@
 #include <format>
 #include <fstream>
 #include <initializer_list>
+#include <regex>
 #include <sstream>
 #include <string>
 
@@ -110,6 +111,17 @@ bool one_of(const std::string &val,
   return std::ranges::contains(opts, val);
 }
 
+// True when the pattern compiles as a POSIX extended regex (the same syntax
+// std::regex uses with the default ECMAScript grammar for the path filter).
+bool is_valid_regex(const std::string &pattern) {
+  try {
+    (void)std::regex(pattern);
+    return true;
+  } catch (const std::regex_error &) {
+    return false;
+  }
+}
+
 void validate_ports_and_timeouts(const Config &cfg, ConfigChecker &check) {
   // Ports
   check(in_range(cfg.m_proxy.m_port, net_limits::kMinTcpPort,
@@ -200,6 +212,13 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
   check(positive(cfg.m_proxy.m_response_cache_ttl_ms),
         std::format("Invalid PROXY_RESPONSE_CACHE_TTL_MS: {} (must be > 0)",
                     cfg.m_proxy.m_response_cache_ttl_ms));
+  // The path filter is a POSIX regex compiled at startup: a malformed pattern
+  // must fail the config, not crash the proxy on the first matching request.
+  if (!cfg.m_proxy.m_response_cache_path_filter.empty()) {
+    check(is_valid_regex(cfg.m_proxy.m_response_cache_path_filter),
+          std::format("Invalid PROXY_RESPONSE_CACHE_PATH_FILTER regex: '{}'",
+                      cfg.m_proxy.m_response_cache_path_filter));
+  }
   check(positive(cfg.m_proxy.m_http_pool_size),
         std::format("Invalid HTTP pool size: {} (must be > 0)",
                     cfg.m_proxy.m_http_pool_size));
@@ -562,6 +581,12 @@ void Config::load_server_timeout_config() {
       static_cast<size_t>(get_env_int(
           "PROXY_RESPONSE_CACHE_MAX_ENTRIES",
           static_cast<int>(m_proxy.m_response_cache_max_entries)));
+  m_proxy.m_response_cache_path_filter = get_env_string(
+      "PROXY_RESPONSE_CACHE_PATH_FILTER",
+      m_proxy.m_response_cache_path_filter);
+  m_proxy.m_response_cache_log_requests = get_env_bool(
+      "PROXY_RESPONSE_CACHE_LOG_REQUESTS",
+      m_proxy.m_response_cache_log_requests);
   m_ssl.m_enable_server_certificate_verification =
       get_env_bool("ENABLE_SSL_SERVER_CERTIFICATE_VERIFICATION",
                    m_ssl.m_enable_server_certificate_verification);

@@ -541,6 +541,11 @@ services:
       - PROXY_RESPONSE_CACHE_ENABLED=${PROXY_RESPONSE_CACHE_ENABLED:-false}
       - PROXY_RESPONSE_CACHE_TTL_MS=${PROXY_RESPONSE_CACHE_TTL_MS:-10000}
       - PROXY_RESPONSE_CACHE_MAX_ENTRIES=${PROXY_RESPONSE_CACHE_MAX_ENTRIES:-1000}
+      # Optional POSIX-regex path filter: only matching paths are cached.
+      # Empty = cache all POST paths. Example: PROXY_RESPONSE_CACHE_PATH_FILTER=GantPool/GetGantDescr
+      - PROXY_RESPONSE_CACHE_PATH_FILTER=${PROXY_RESPONSE_CACHE_PATH_FILTER:-}
+      # Log every POST with path, body hash and size to tune the cache.
+      - PROXY_RESPONSE_CACHE_LOG_REQUESTS=${PROXY_RESPONSE_CACHE_LOG_REQUESTS:-false}
       - JAEGER_URL=http://jaeger:9411/api/v2/spans
       - ENABLE_TRACING=true
       # NATS Configuration
