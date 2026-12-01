@@ -15,6 +15,8 @@
 
 using json = nlohmann::json;
 
+struct DbQueryRequest;
+
 // Owns one DbQueryExecutor per configured database and routes parsed
 // DbQueryContract requests to them. Used by the worker's NATS DB subscription.
 class DbQueryHandler {
@@ -96,6 +98,16 @@ public:
       prometheus::Family<prometheus::Histogram> *pool_acquire_duration);
 
 private:
+  struct QueryLimits {
+    int m_timeout_ms;
+    int m_max_rows;
+  };
+
+  [[nodiscard]] DbQueryExecutor *resolve_executor(
+      const DbQueryRequest &req) const;
+  [[nodiscard]] static QueryLimits resolve_limits(
+      const DbQueryRequest &req, const DbQueryExecutor &executor);
+
   struct State {
     // Базы (postgres/oracle) — map (rb-tree). Убрали стандартный flat_map: он
     // тянет за собой дополнительные заголовки и раздувает размер исходников;

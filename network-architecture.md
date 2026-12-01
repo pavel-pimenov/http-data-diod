@@ -13,6 +13,7 @@ flowchart TD
     nginxExporter[nginx-exporter]
     natsExporter[nats-exporter]
     vmagent[vmagent]
+    spider[l2-db-spider]
     victoriaMetrics[victoria-metrics]
     jaeger[jaeger]
     datahub[DataHub]
@@ -37,6 +38,8 @@ flowchart TD
     vmagent -- "scrape 19090" --> proxy
     vmagent -- "scrape 19092" --> server
     vmagent -- "scrape 19091" --> worker
+    vmagent -- "scrape 19094" --> spider
+    vmagent -- "health 19095" --> spider
     vmagent -- "scrape 9113" --> nginxExporter
     vmagent -- "scrape 7778" --> natsExporter
     vmagent -- "remoteWrite" --> victoriaMetrics
@@ -114,7 +117,7 @@ flowchart LR
 | l2-worker    | l2-server (или внешнему DataHub)    | HTTPS*   | -            | 8181 (внешний)  | L2_SERVER_URLS: https://odskc1.nlmk:8181/...| Запросы к DataHub/внешним ресурсам    |
 | l2-worker            | postgres                            | TCP/libpq | 5432        | 5432            | ENV: `DB_POSTGRES_*`                          | Read-only SQL через HTTP DB Gateway   |
 | l2-worker            | oracle                              | TCP/ODPI-C | 1521       | 1521            | ENV: `DB_ORACLE_*`                            | Read-only SQL через HTTP DB Gateway, profile `oracle` |
-| vmagent              | сервисы l2 и экспортёры             | HTTP     | 19090/19091/19092/9113/7778 | 19090/19091/19092/9113/7778 | /metrics, scrape targets | Сбор метрик |
+| vmagent              | сервисы l2 и экспортёры             | HTTP     | 19090/19091/19092/19094/19095/9113/7778 | 19090/19091/19092/19094/19095/9113/7778 | /metrics, /health/ready (spider: 19095) | Сбор метрик |
 | vmagent              | victoria-metrics                    | HTTP     | 8428         | 8428            | /api/v1/write                                 | Remote write метрик                   |
 | nginx-exporter       | nginx                               | HTTP     | 9113         | 9113            | http://nginx:9113/metrics                   | Экспозиция метрик nginx               |
 | nats-exporter        | nats-server                         | HTTP     | 7778         | 7777            | http://nats-server:8222                     | Экспорт метрик NATS                   |

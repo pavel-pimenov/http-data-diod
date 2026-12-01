@@ -12,10 +12,7 @@
 #include <nlohmann/json.hpp>
 
 RequestHandler::RequestHandler(AppContext &ctx, StatsLogger &stats_logger)
-    : m_ctx(ctx), m_stats_logger(stats_logger),
-      m_config{.m_request_timeout_seconds =
-                   ctx.m_config.m_proxy.m_request_timeout_seconds},
-      m_services(ctx) {}
+    : m_ctx(ctx), m_stats_logger(stats_logger), m_services(ctx) {}
 
 void RequestHandler::handle_get(const httplib::Request &req,
                                 httplib::Response &res) {

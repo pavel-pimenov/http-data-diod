@@ -45,6 +45,7 @@ using json = nlohmann::json;
 
 extern std::atomic<bool> g_shutdown_flag;
 std::atomic<int> g_signal_number{0};
+std::atomic<bool> g_server_start_failed{false};
 std::mutex g_shutdown_mutex;
 std::condition_variable g_shutdown_cv;
 
@@ -73,20 +74,25 @@ void run_server(ServerType &server, AppContext &app_ctx, HandlerType &handler,
                                          const httplib::Response &)>
                     &on_response = {}) {
 
+  // Count every incoming request exactly once: the post-routing handler runs
+  // for all methods and error responses, so incrementing in Get/Post would
+  // decrement the in-flight gauge for HEAD/PUT/404 traffic without a match.
+  if (on_request_start) {
+    server.set_pre_routing_handler(
+        [&on_request_start](const httplib::Request &, httplib::Response &) {
+          on_request_start();
+          return httplib::Server::HandlerResponse::Unhandled;
+        });
+  }
+
   // Register request handlers
   server.Get(R"(/.*)",
              [&](const httplib::Request &req, httplib::Response &res) {
-               if (on_request_start) {
-                 on_request_start();
-               }
                handler.handle_get(req, res);
              });
 
   server.Post(R"(/.*)",
               [&](const httplib::Request &req, httplib::Response &res) {
-                if (on_request_start) {
-                  on_request_start();
-                }
                 handler.handle_post(req, res);
               });
 
@@ -101,12 +107,20 @@ void run_server(ServerType &server, AppContext &app_ctx, HandlerType &handler,
   std::thread server_thread([&]() {
     Logger::info("{} server thread started, listening on port {}", server_name,
                  port);
+    auto const mark_start_failed = [&]() {
+      {
+        std::scoped_lock const lock(g_shutdown_mutex);
+        g_server_start_failed.store(true, std::memory_order_release);
+      }
+      g_shutdown_cv.notify_all();
+    };
     try {
       bool const listen_result = server.listen("0.0.0.0", port);
       if (!listen_result) {
         Logger::error(
             "{} server.listen() returned false - port binding failed!",
             server_name);
+        mark_start_failed();
       } else {
         Logger::info(
             "{} server.listen() returned true - server started successfully",
@@ -115,9 +129,11 @@ void run_server(ServerType &server, AppContext &app_ctx, HandlerType &handler,
     } catch (const std::exception &e) {
       handle_error(std::format("{} server.listen() threw exception: {}",
                                server_name, e.what()));
+      mark_start_failed();
     } catch (...) {
       handle_error(std::format("{} server.listen() threw unknown exception",
                                server_name));
+      mark_start_failed();
     }
     Logger::info("{} server thread finished", server_name);
   });
@@ -129,17 +145,23 @@ void run_server(ServerType &server, AppContext &app_ctx, HandlerType &handler,
     // Poll for the shutdown flag every 100ms. Nothing notifies the condition
     // variable, so each wait_for must re-check the predicate after the timeout
     // (the while-loop retries until the flag is actually set).
-    while (!g_shutdown_flag.load()) {
+    while (!g_shutdown_flag.load() && !g_server_start_failed.load()) {
       g_shutdown_cv.wait_for(
           lock,
           std::chrono::milliseconds(http_timeouts::kShutdownPollIntervalMs),
-          []() { return g_shutdown_flag.load(); });
+          []() {
+            return g_shutdown_flag.load() || g_server_start_failed.load();
+          });
     }
-    Logger::info("Received signal {}, exiting...", g_signal_number.load());
+    if (g_server_start_failed.load()) {
+      Logger::error("{} failed to start, exiting with error", server_name);
+    } else {
+      Logger::info("Received signal {}, exiting...", g_signal_number.load());
+    }
   }
 
   // Graceful shutdown
-  Logger::info("Shutdown signal received, stopping {} server...", server_name);
+  Logger::info("Stopping {} server...", server_name);
   server.stop();
 
   // Wait for in-flight requests if needed (proxy mode)
@@ -597,9 +619,12 @@ int main() { // NOLINT(bugprone-exception-escape)
       Logger::info("Starting in l2-db-spider mode");
       run_db_spider(app_ctx);
     } else {
-      handle_error(
-          std::format("Invalid mode: {}. Use proxy, worker, or l2-server",
-                      app_ctx.m_config.m_app.m_mode));
+      handle_error(std::format(
+          "Invalid mode: {}. Use proxy, worker, l2-server, or l2-db-spider",
+          app_ctx.m_config.m_app.m_mode));
+      return 1;
+    }
+    if (g_server_start_failed.load()) {
       return 1;
     }
   } catch (const std::exception &e) {

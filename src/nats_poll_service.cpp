@@ -31,7 +31,7 @@ NatsPollService::NatsPollService(AppContext &ctx) : m_ctx(ctx) {}
 // attempt metrics. Returns an empty reply when the deadline passed.
 NatsPollService::PollOutcome NatsPollService::poll_until_deadline(
     const std::string &request_id, const std::string &request_json,
-    int timeout_ms) {
+    int timeout_ms) const {
   const auto request_deadline = std::chrono::steady_clock::now() +
                                 std::chrono::milliseconds(timeout_ms);
   PollOutcome outcome;
@@ -85,7 +85,7 @@ NatsPollService::PollOutcome NatsPollService::poll_until_deadline(
 std::string NatsPollService::poll_response(const std::string &request_id,
                                            const std::string &request_json,
                                            int timeout_seconds,
-                                           const TraceContext &trace_ctx) {
+                                           const TraceContext &trace_ctx) const {
   const int64_t nats_poll_start = TimeUtils::epoch_us();
   const std::string op_span_id =
       JaegerSpanLogger::generate_span_id(m_ctx.m_tracer.get());
@@ -184,7 +184,7 @@ std::string NatsPollService::poll_response(const std::string &request_id,
 
 bool NatsPollService::poll_ensure_connected(const std::string &request_id,
                                             RetryHandler &reconnect_backoff,
-                                            bool &reconnect_logged) {
+                                            bool &reconnect_logged) const {
   if (m_ctx.m_nats_client->is_connected()) {
     return true;
   }
@@ -243,7 +243,7 @@ void NatsPollService::poll_notify_resend(const std::string &request_id,
 
 void NatsPollService::poll_delay_for_empty_reply(
     const std::string &request_id, const std::string &last_error,
-    bool &no_responders_logged) {
+    bool &no_responders_logged) const {
   if (last_error.find("No responders available for request") !=
       std::string::npos) {
     if (!no_responders_logged) {

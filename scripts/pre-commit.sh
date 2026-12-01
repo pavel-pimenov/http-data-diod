@@ -55,12 +55,10 @@ run_unit_tests() {
     return 0
 }
 
-# Cross-check metric names between C++ registrations, Grafana dashboards, the
-# README catalogue and metrics-golden-check.py. Also runs the env-var/compose
-# and docker build-context gates. The offline pass is a regex sweep over the
-# sources; the runtime pass needs a live stack.
-# SKIP_METRICS_CHECK=1 skips the metric-name gates (offline still runs env/docker gates).
-run_metrics_check() {
+# Runs the shared offline and runtime gates: metric/alert/env-name consistency,
+# docker build-context, Python/JS syntax, message counter, DB gateway e2e and
+# golden metrics. SKIP_METRICS_CHECK=1 skips only the metric-name gates.
+run_ci_gates() {
     if [ "${SKIP_METRICS_CHECK:-0}" = "1" ]; then
         log_warn "SKIP_METRICS_CHECK=1 — metric gates skipped (env/docker gates still run in ci-gate offline)"
     fi
@@ -75,7 +73,7 @@ run_metrics_check() {
         log_error "Runtime gates FAILED!"
         return 1
     fi
-    log_info "✓ Metric consistency check passed"
+    log_info "✓ CI gates passed"
     return 0
 }
 
@@ -190,7 +188,7 @@ main() {
 
     # Run message test + metric-name gates (runtime includes message counter,
     # DB gateway e2e, golden metrics and /metrics consistency)
-    if ! run_metrics_check; then
+    if ! run_ci_gates; then
         log_error "Pre-commit metric consistency check failed!"
         exit 1
     fi

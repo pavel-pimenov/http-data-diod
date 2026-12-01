@@ -103,11 +103,12 @@ std::string RequestHandler::push_to_backend(
 // ============================================================================
 // Phase 3c: Poll for response from backend
 // ============================================================================
-std::string RequestHandler::poll_for_response(const std::string &request_id,
-                                              const std::string &request_json,
-                                              const TraceContext &trace_ctx) {
-  return m_services.m_poll_service.poll_response(request_id, request_json,
-                                      m_config.m_request_timeout_seconds, trace_ctx);
+std::string RequestHandler::poll_for_response(
+    const std::string &request_id, const std::string &request_json,
+    const TraceContext &trace_ctx) const {
+  return m_services.m_poll_service.poll_response(
+      request_id, request_json, m_ctx.m_config.m_proxy.m_request_timeout_seconds,
+      trace_ctx);
 }
 
 // ============================================================================

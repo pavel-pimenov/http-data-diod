@@ -3,7 +3,7 @@
   "files": {
     "app_context.cpp": {
       "lines": 450,
-      "covered": 447,
+      "covered": 448,
       "branches": 1076,
       "branches_covered": 509
     },
@@ -27,7 +27,7 @@
     },
     "common_utils.cpp": {
       "lines": 138,
-      "covered": 132,
+      "covered": 133,
       "branches": 176,
       "branches_covered": 115
     },
@@ -38,7 +38,7 @@
       "branches_covered": 24
     },
     "config.cpp": {
-      "lines": 745,
+      "lines": 742,
       "covered": 725,
       "branches": 1560,
       "branches_covered": 863
@@ -88,8 +88,8 @@
     "db_query_executor_base.cpp": {
       "lines": 50,
       "covered": 50,
-      "branches": 144,
-      "branches_covered": 63
+      "branches": 148,
+      "branches_covered": 65
     },
     "db_query_executor_base.hpp": {
       "lines": 1,
@@ -105,7 +105,7 @@
     },
     "db_query_executor_oracle.cpp": {
       "lines": 577,
-      "covered": 58,
+      "covered": 59,
       "branches": 703,
       "branches_covered": 33
     },
@@ -116,10 +116,10 @@
       "branches_covered": 159
     },
     "db_query_handler.cpp": {
-      "lines": 120,
-      "covered": 109,
-      "branches": 174,
-      "branches_covered": 93
+      "lines": 119,
+      "covered": 110,
+      "branches": 160,
+      "branches_covered": 90
     },
     "db_query_handler.hpp": {
       "lines": 20,
@@ -160,8 +160,8 @@
     "dynamic_labeled_family.hpp": {
       "lines": 96,
       "covered": 95,
-      "branches": 168,
-      "branches_covered": 94
+      "branches": 150,
+      "branches_covered": 91
     },
     "error_categorizer.hpp": {
       "lines": 32,
@@ -183,25 +183,25 @@
     },
     "header_utils.hpp": {
       "lines": 103,
-      "covered": 101,
+      "covered": 102,
       "branches": 220,
       "branches_covered": 128
     },
     "http_client.cpp": {
-      "lines": 101,
-      "covered": 95,
+      "lines": 97,
+      "covered": 93,
       "branches": 136,
       "branches_covered": 78
     },
     "http_client.hpp": {
       "lines": 21,
       "covered": 20,
-      "branches": 78,
-      "branches_covered": 40
+      "branches": 84,
+      "branches_covered": 43
     },
     "http_client_pool.cpp": {
       "lines": 132,
-      "covered": 119,
+      "covered": 120,
       "branches": 180,
       "branches_covered": 113
     },
@@ -219,7 +219,7 @@
     },
     "in_flight_tracker.hpp": {
       "lines": 61,
-      "covered": 58,
+      "covered": 59,
       "branches": 42,
       "branches_covered": 27
     },
@@ -236,10 +236,10 @@
       "branches_covered": 0
     },
     "json_response_utils.hpp": {
-      "lines": 47,
-      "covered": 47,
-      "branches": 48,
-      "branches_covered": 27
+      "lines": 46,
+      "covered": 46,
+      "branches": 44,
+      "branches_covered": 25
     },
     "json_schema_validator.hpp": {
       "lines": 114,
@@ -248,10 +248,10 @@
       "branches_covered": 85
     },
     "json_utils.hpp": {
-      "lines": 68,
-      "covered": 67,
-      "branches": 223,
-      "branches_covered": 141
+      "lines": 72,
+      "covered": 71,
+      "branches": 225,
+      "branches_covered": 137
     },
     "l2_routing.hpp": {
       "lines": 87,
@@ -261,9 +261,9 @@
     },
     "l2_worker.cpp": {
       "lines": 335,
-      "covered": 305,
-      "branches": 568,
-      "branches_covered": 298
+      "covered": 303,
+      "branches": 570,
+      "branches_covered": 299
     },
     "l2_worker.hpp": {
       "lines": 6,
@@ -272,8 +272,8 @@
       "branches_covered": 41
     },
     "l2_worker_nats.cpp": {
-      "lines": 364,
-      "covered": 324,
+      "lines": 363,
+      "covered": 323,
       "branches": 806,
       "branches_covered": 384
     },
@@ -310,14 +310,14 @@
     "metrics_manager.hpp": {
       "lines": 56,
       "covered": 56,
-      "branches": 106,
-      "branches_covered": 58
+      "branches": 108,
+      "branches_covered": 59
     },
     "nats_client.cpp": {
       "lines": 571,
       "covered": 481,
-      "branches": 1044,
-      "branches_covered": 473
+      "branches": 1014,
+      "branches_covered": 458
     },
     "nats_client.hpp": {
       "lines": 1,
@@ -357,7 +357,7 @@
     },
     "proxy_init.cpp": {
       "lines": 108,
-      "covered": 99,
+      "covered": 94,
       "branches": 214,
       "branches_covered": 89
     },
@@ -392,8 +392,8 @@
       "branches_covered": 32
     },
     "request_handler.cpp": {
-      "lines": 45,
-      "covered": 45,
+      "lines": 42,
+      "covered": 42,
       "branches": 50,
       "branches_covered": 35
     },
@@ -422,8 +422,8 @@
       "branches_covered": 68
     },
     "request_handler_pipeline.cpp": {
-      "lines": 106,
-      "covered": 98,
+      "lines": 107,
+      "covered": 99,
       "branches": 192,
       "branches_covered": 117
     },
@@ -440,10 +440,10 @@
       "branches_covered": 0
     },
     "response_builder.cpp": {
-      "lines": 33,
-      "covered": 31,
-      "branches": 52,
-      "branches_covered": 30
+      "lines": 32,
+      "covered": 30,
+      "branches": 50,
+      "branches_covered": 29
     },
     "retry_handler.hpp": {
       "lines": 18,
@@ -544,8 +544,8 @@
     "trace_logger.hpp": {
       "lines": 26,
       "covered": 26,
-      "branches": 137,
-      "branches_covered": 59
+      "branches": 120,
+      "branches_covered": 54
     },
     "tracing_helpers.hpp": {
       "lines": 128,
@@ -578,10 +578,10 @@
       "branches_covered": 22
     },
     "worker_request_parser.hpp": {
-      "lines": 20,
-      "covered": 20,
-      "branches": 46,
-      "branches_covered": 24
+      "lines": 22,
+      "covered": 22,
+      "branches": 56,
+      "branches_covered": 30
     }
   }
 }

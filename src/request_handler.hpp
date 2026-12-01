@@ -24,10 +24,6 @@ private:
   AppContext &m_ctx;
   StatsLogger &m_stats_logger;
 
-  struct Config {
-    int m_request_timeout_seconds = 30;
-  } m_config;
-
   // Backend delivery stack instantiated once per handler (ID generator + the
   // NATS push/poll services bound to m_ctx).
   struct Services {
@@ -70,9 +66,9 @@ private:
                                             const TraceContext &trace_ctx) const;
 
   // Phase 3c: Poll for response from backend
-  std::string poll_for_response(const std::string &request_id,
-                                const std::string &request_json,
-                                const TraceContext &trace_ctx);
+  [[nodiscard]] std::string poll_for_response(
+      const std::string &request_id, const std::string &request_json,
+      const TraceContext &trace_ctx) const;
 
   // Phase 4: Send response to client
   void send_response(httplib::Response &res,
