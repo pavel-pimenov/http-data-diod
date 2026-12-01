@@ -130,6 +130,19 @@ std::string format_interval_ds(const dpiIntervalDS &i) {
 std::string format_interval_ym(const dpiIntervalYM &i) {
   return std::format("{}-{:02}", i.years, i.months);
 }
+
+// Reads and formats the ODPI error info for a context. Mirrors
+// Impl::describe_error() but is a free helper so the shared query helpers do
+// not depend on the (private) Impl class.
+std::string oracle_error(dpiContext *ctx) {
+  dpiErrorInfo info{};
+  if (ctx) {
+    dpiContext_getError(ctx, &info);
+  }
+  const std::string message(info.message, info.messageLength);
+  return std::format("{} [{}] {}", message, info.code,
+                     info.fnName ? info.fnName : "");
+}
 } // namespace
 
 struct OracleQueryExecutor::Impl {
@@ -273,6 +286,213 @@ struct StmtGuard {
     }
   }
 };
+
+// Shared prepare/bind/execute/column-definition of execute_query and
+// stream_query, which previously duplicated this ~150-line prefix. On failure
+// m_stmt is null and m_error carries the reason (caller may still rely on
+// self->describe_error() for the raw ODPI message).
+struct PreparedStmt {
+  dpiStmt *m_stmt = nullptr;
+  std::vector<ColumnPlan> m_columns;
+  std::string m_error;
+};
+
+// Prepares, binds and executes a statement, then builds and defines its column
+// plan. Returns a live statement (caller owns via StmtGuard) plus the plan, or
+// a null m_stmt with m_error set.
+PreparedStmt prepare_and_execute(dpiContext *ctx, dpiConn *conn,
+                                 const std::string &sql, const json &params) {
+  PreparedStmt out;
+  dpiStmt *stmt = nullptr;
+  if (dpiConn_prepareStmt(conn, 0, sql.data(),
+                          static_cast<uint32_t>(sql.size()), nullptr, 0,
+                          &stmt) < 0) {
+    out.m_error = oracle_error(ctx);
+    return out;
+  }
+  out.m_stmt = stmt;
+
+  for (const auto &[name, value] : params.items()) {
+    dpiData data{};
+    std::string str_value;
+    dpiNativeTypeNum native = DPI_NATIVE_TYPE_INT64;
+    if (value.is_null()) {
+      data.isNull = 1;
+      native = DPI_NATIVE_TYPE_NULL;
+    } else if (value.is_boolean()) {
+      data.value.asInt64 = value.get<bool>() ? 1 : 0;
+    } else if (value.is_number_integer()) {
+      data.value.asInt64 = value.get<int64_t>();
+    } else if (value.is_number_float()) {
+      data.value.asDouble = value.get<double>();
+      native = DPI_NATIVE_TYPE_DOUBLE;
+    } else if (value.is_string()) {
+      str_value = value.get<std::string>();
+      data.value.asBytes.ptr = str_value.data();
+      data.value.asBytes.length = static_cast<uint32_t>(str_value.size());
+      native = DPI_NATIVE_TYPE_BYTES;
+    }
+    std::string bind_name = name;
+    if (!bind_name.empty() && bind_name.front() == ':') {
+      bind_name.erase(0, 1);
+    }
+    if (dpiStmt_bindValueByName(stmt, bind_name.data(),
+                                static_cast<uint32_t>(bind_name.size()),
+                                native, &data) < 0) {
+      out.m_error = std::format("Failed to bind parameter '{}': {}", name,
+                                oracle_error(ctx));
+      return out;
+    }
+  }
+
+  uint32_t num_query_columns = 0;
+  if (dpiStmt_execute(stmt, DPI_MODE_EXEC_DEFAULT, &num_query_columns) < 0) {
+    out.m_error = oracle_error(ctx);
+    return out;
+  }
+  if (num_query_columns == 0) {
+    out.m_error = "Statement returned no result set";
+    return out;
+  }
+
+  out.m_columns.reserve(num_query_columns);
+  for (uint32_t pos = 1; pos <= num_query_columns; ++pos) {
+    dpiQueryInfo info{};
+    if (dpiStmt_getQueryInfo(stmt, pos, &info) < 0) {
+      out.m_error = oracle_error(ctx);
+      return out;
+    }
+    ColumnPlan column;
+    column.m_name.assign(info.name, info.nameLength);
+    column.m_oracle_type = info.typeInfo.oracleTypeNum;
+    column.m_is_blob = info.typeInfo.oracleTypeNum == DPI_ORACLE_TYPE_BLOB ||
+                       info.typeInfo.oracleTypeNum == DPI_ORACLE_TYPE_BFILE;
+    switch (info.typeInfo.oracleTypeNum) {
+    case DPI_ORACLE_TYPE_NATIVE_FLOAT:
+    case DPI_ORACLE_TYPE_NATIVE_DOUBLE:
+      column.m_native_type = DPI_NATIVE_TYPE_DOUBLE;
+      break;
+    case DPI_ORACLE_TYPE_NATIVE_INT:
+    case DPI_ORACLE_TYPE_BOOLEAN:
+      column.m_native_type = DPI_NATIVE_TYPE_INT64;
+      break;
+    case DPI_ORACLE_TYPE_NATIVE_UINT:
+      column.m_native_type = DPI_NATIVE_TYPE_UINT64;
+      break;
+    case DPI_ORACLE_TYPE_DATE:
+    case DPI_ORACLE_TYPE_TIMESTAMP:
+    case DPI_ORACLE_TYPE_TIMESTAMP_TZ:
+    case DPI_ORACLE_TYPE_TIMESTAMP_LTZ:
+      column.m_native_type = DPI_NATIVE_TYPE_TIMESTAMP;
+      break;
+    case DPI_ORACLE_TYPE_INTERVAL_DS:
+      column.m_native_type = DPI_NATIVE_TYPE_INTERVAL_DS;
+      break;
+    case DPI_ORACLE_TYPE_INTERVAL_YM:
+      column.m_native_type = DPI_NATIVE_TYPE_INTERVAL_YM;
+      break;
+    case DPI_ORACLE_TYPE_CLOB:
+    case DPI_ORACLE_TYPE_NCLOB:
+    case DPI_ORACLE_TYPE_BLOB:
+    case DPI_ORACLE_TYPE_BFILE:
+      column.m_native_type = DPI_NATIVE_TYPE_LOB;
+      break;
+    default:
+      column.m_native_type = DPI_NATIVE_TYPE_BYTES;
+      break;
+    }
+    if (column.m_native_type == DPI_NATIVE_TYPE_BYTES) {
+      column.m_buffer_size = info.typeInfo.clientSizeInBytes;
+      if (column.m_buffer_size == 0) {
+        column.m_buffer_size = 1024;
+      }
+      column.m_buffer_size =
+          std::min(column.m_buffer_size, g_max_inline_bytes);
+    }
+    if (dpiStmt_defineValue(stmt, pos, column.m_oracle_type,
+                            column.m_native_type, column.m_buffer_size, 1,
+                            nullptr) < 0) {
+      out.m_error = std::format("Failed to define column '{}': {}",
+                                column.m_name, oracle_error(ctx));
+      return out;
+    }
+    out.m_columns.push_back(std::move(column));
+  }
+  return out;
+}
+
+// Fetches one row into a JSON array using the column plan. Returns nullopt
+// when a value read fails (caller then reports an error); otherwise the row.
+std::optional<json> extract_oracle_row(dpiContext *ctx,
+                                       const std::string &db_name,
+                                       dpiStmt *stmt,
+                                       const std::vector<ColumnPlan> &columns,
+                                       uint32_t num_columns) {
+  json row = json::array();
+  for (uint32_t pos = 1; pos <= num_columns; ++pos) {
+    dpiNativeTypeNum native_type = DPI_NATIVE_TYPE_NULL;
+    dpiData *data = nullptr;
+    if (dpiStmt_getQueryValue(stmt, pos, &native_type, &data) < 0 || !data) {
+      return std::nullopt;
+    }
+    const auto &column = columns[pos - 1];
+    json value = nullptr;
+    if (!data->isNull) {
+      switch (column.m_native_type) {
+      case DPI_NATIVE_TYPE_BYTES:
+        value = std::string(data->value.asBytes.ptr,
+                            data->value.asBytes.length);
+        break;
+      case DPI_NATIVE_TYPE_INT64:
+        value = data->value.asInt64;
+        break;
+      case DPI_NATIVE_TYPE_UINT64:
+        value = data->value.asUint64;
+        break;
+      case DPI_NATIVE_TYPE_DOUBLE:
+        value = data->value.asDouble;
+        break;
+      case DPI_NATIVE_TYPE_TIMESTAMP:
+        value = format_timestamp(data->value.asTimestamp);
+        break;
+      case DPI_NATIVE_TYPE_INTERVAL_DS:
+        value = format_interval_ds(data->value.asIntervalDS);
+        break;
+      case DPI_NATIVE_TYPE_INTERVAL_YM:
+        value = format_interval_ym(data->value.asIntervalYM);
+        break;
+      case DPI_NATIVE_TYPE_LOB: {
+        dpiLob *lob = data->value.asLOB;
+        std::string buffer;
+        if (lob) {
+          uint64_t lob_size = 0;
+          if (dpiLob_getSize(lob, &lob_size) == 0 && lob_size > 0) {
+            const uint64_t amount =
+                std::min<uint64_t>(lob_size, g_max_lob_bytes);
+            buffer.resize(static_cast<size_t>(amount));
+            uint64_t read_len = 0;
+            if (dpiLob_readBytes(lob, 1, amount, buffer.data(), &read_len) <
+                0) {
+              Logger::warn("DB executor '{}': LOB read failed: {}", db_name,
+                           oracle_error(ctx));
+              buffer.clear();
+            } else {
+              buffer.resize(read_len);
+            }
+          }
+        }
+        value = column.m_is_blob ? base64::to_base64(buffer) : buffer;
+        break;
+      }
+      default:
+        value = nullptr;
+        break;
+      }
+    }
+    row.push_back(std::move(value));
+  }
+  return row;
+}
 } // namespace
 
 OracleQueryExecutor::OracleQueryExecutor(DbConfig db)
@@ -350,195 +570,32 @@ json OracleQueryExecutor::execute_query(const std::string &sql,
   // m_pool_max and further requests fail with 503).
   const ConnGuard conn_guard{this, conn};
 
-  dpiStmt *stmt_raw = nullptr;
-  if (dpiConn_prepareStmt(conn, 0, sql.data(),
-                          static_cast<uint32_t>(sql.size()), nullptr, 0,
-                          &stmt_raw) < 0) {
-    return make_db_sql_error(status_code, m_impl->describe_error());
+  const PreparedStmt ps =
+      prepare_and_execute(m_impl->m_context, conn, sql, params);
+  if (!ps.m_stmt) {
+    return make_db_sql_error(status_code, ps.m_error);
   }
-  const StmtGuard stmt_guard{stmt_raw};
-
-  for (const auto &[name, value] : params.items()) {
-    dpiData data{};
-    std::string str_value;
-    dpiNativeTypeNum native = DPI_NATIVE_TYPE_INT64;
-    if (value.is_null()) {
-      data.isNull = 1;
-      native = DPI_NATIVE_TYPE_NULL;
-    } else if (value.is_boolean()) {
-      data.value.asInt64 = value.get<bool>() ? 1 : 0;
-    } else if (value.is_number_integer()) {
-      data.value.asInt64 = value.get<int64_t>();
-    } else if (value.is_number_float()) {
-      data.value.asDouble = value.get<double>();
-      native = DPI_NATIVE_TYPE_DOUBLE;
-    } else if (value.is_string()) {
-      str_value = value.get<std::string>();
-      data.value.asBytes.ptr = str_value.data();
-      data.value.asBytes.length = static_cast<uint32_t>(str_value.size());
-      native = DPI_NATIVE_TYPE_BYTES;
-    }
-    std::string bind_name = name;
-    if (!bind_name.empty() && bind_name.front() == ':') {
-      bind_name.erase(0, 1);
-    }
-    if (dpiStmt_bindValueByName(stmt_raw, bind_name.data(),
-                                static_cast<uint32_t>(bind_name.size()),
-                                native, &data) < 0) {
-      return make_db_sql_error(
-          status_code, std::format("Failed to bind parameter '{}': {}", name,
-                                   m_impl->describe_error()));
-    }
-  }
-
-  uint32_t num_query_columns = 0;
-  if (dpiStmt_execute(stmt_raw, DPI_MODE_EXEC_DEFAULT, &num_query_columns) <
-      0) {
-    return make_db_sql_error(status_code, m_impl->describe_error());
-  }
-  if (num_query_columns == 0) {
-    return make_db_sql_error(status_code, "Statement returned no result set");
-  }
-
-  std::vector<ColumnPlan> columns;
-  columns.reserve(num_query_columns);
-  for (uint32_t pos = 1; pos <= num_query_columns; ++pos) {
-    dpiQueryInfo info{};
-    if (dpiStmt_getQueryInfo(stmt_raw, pos, &info) < 0) {
-      return make_db_sql_error(status_code, m_impl->describe_error());
-    }
-    ColumnPlan column;
-    column.m_name.assign(info.name, info.nameLength);
-    column.m_oracle_type = info.typeInfo.oracleTypeNum;
-    column.m_is_blob = info.typeInfo.oracleTypeNum == DPI_ORACLE_TYPE_BLOB ||
-                       info.typeInfo.oracleTypeNum == DPI_ORACLE_TYPE_BFILE;
-    switch (info.typeInfo.oracleTypeNum) {
-    case DPI_ORACLE_TYPE_NATIVE_FLOAT:
-    case DPI_ORACLE_TYPE_NATIVE_DOUBLE:
-      column.m_native_type = DPI_NATIVE_TYPE_DOUBLE;
-      break;
-    case DPI_ORACLE_TYPE_NATIVE_INT:
-    case DPI_ORACLE_TYPE_BOOLEAN:
-      column.m_native_type = DPI_NATIVE_TYPE_INT64;
-      break;
-    case DPI_ORACLE_TYPE_NATIVE_UINT:
-      column.m_native_type = DPI_NATIVE_TYPE_UINT64;
-      break;
-    case DPI_ORACLE_TYPE_DATE:
-    case DPI_ORACLE_TYPE_TIMESTAMP:
-    case DPI_ORACLE_TYPE_TIMESTAMP_TZ:
-    case DPI_ORACLE_TYPE_TIMESTAMP_LTZ:
-      column.m_native_type = DPI_NATIVE_TYPE_TIMESTAMP;
-      break;
-    case DPI_ORACLE_TYPE_INTERVAL_DS:
-      column.m_native_type = DPI_NATIVE_TYPE_INTERVAL_DS;
-      break;
-    case DPI_ORACLE_TYPE_INTERVAL_YM:
-      column.m_native_type = DPI_NATIVE_TYPE_INTERVAL_YM;
-      break;
-    case DPI_ORACLE_TYPE_CLOB:
-    case DPI_ORACLE_TYPE_NCLOB:
-    case DPI_ORACLE_TYPE_BLOB:
-    case DPI_ORACLE_TYPE_BFILE:
-      column.m_native_type = DPI_NATIVE_TYPE_LOB;
-      break;
-    default:
-      column.m_native_type = DPI_NATIVE_TYPE_BYTES;
-      break;
-    }
-    if (column.m_native_type == DPI_NATIVE_TYPE_BYTES) {
-      column.m_buffer_size = info.typeInfo.clientSizeInBytes;
-      if (column.m_buffer_size == 0) {
-        column.m_buffer_size = 1024;
-      }
-      column.m_buffer_size =
-          std::min(column.m_buffer_size, g_max_inline_bytes);
-    }
-    if (dpiStmt_defineValue(stmt_raw, pos, column.m_oracle_type,
-                            column.m_native_type, column.m_buffer_size, 1,
-                            nullptr) < 0) {
-      return make_db_sql_error(
-          status_code, std::format("Failed to define column '{}': {}",
-                                   column.m_name, m_impl->describe_error()));
-    }
-    columns.push_back(std::move(column));
-  }
+  const StmtGuard stmt_guard{ps.m_stmt};
+  const auto &columns = ps.m_columns;
+  const uint32_t num_query_columns = static_cast<uint32_t>(columns.size());
 
   DbRowCollector rows(static_cast<size_t>(max_rows));
   int found = 0;
   uint32_t buffer_row_index = 0;
   while (true) {
-    if (dpiStmt_fetch(stmt_raw, &found, &buffer_row_index) < 0) {
+    if (dpiStmt_fetch(ps.m_stmt, &found, &buffer_row_index) < 0) {
       return make_db_sql_error(status_code, m_impl->describe_error());
     }
     if (!found) {
       break;
     }
-    json row = json::array();
-    for (uint32_t pos = 1; pos <= num_query_columns; ++pos) {
-      dpiNativeTypeNum native_type = DPI_NATIVE_TYPE_NULL;
-      dpiData *data = nullptr;
-      if (dpiStmt_getQueryValue(stmt_raw, pos, &native_type, &data) < 0 ||
-          !data) {
-        return make_db_sql_error(status_code, m_impl->describe_error());
-      }
-      const auto &column = columns[pos - 1];
-      json value = nullptr;
-      if (!data->isNull) {
-        switch (column.m_native_type) {
-        case DPI_NATIVE_TYPE_BYTES:
-          value = std::string(data->value.asBytes.ptr,
-                              data->value.asBytes.length);
-          break;
-        case DPI_NATIVE_TYPE_INT64:
-          value = data->value.asInt64;
-          break;
-        case DPI_NATIVE_TYPE_UINT64:
-          value = data->value.asUint64;
-          break;
-        case DPI_NATIVE_TYPE_DOUBLE:
-          value = data->value.asDouble;
-          break;
-        case DPI_NATIVE_TYPE_TIMESTAMP:
-          value = format_timestamp(data->value.asTimestamp);
-          break;
-        case DPI_NATIVE_TYPE_INTERVAL_DS:
-          value = format_interval_ds(data->value.asIntervalDS);
-          break;
-        case DPI_NATIVE_TYPE_INTERVAL_YM:
-          value = format_interval_ym(data->value.asIntervalYM);
-          break;
-        case DPI_NATIVE_TYPE_LOB: {
-          dpiLob *lob = data->value.asLOB;
-          std::string buffer;
-          if (lob) {
-            uint64_t lob_size = 0;
-            if (dpiLob_getSize(lob, &lob_size) == 0 && lob_size > 0) {
-              const uint64_t amount =
-                  std::min<uint64_t>(lob_size, g_max_lob_bytes);
-              buffer.resize(static_cast<size_t>(amount));
-              uint64_t read_len = 0;
-              if (dpiLob_readBytes(lob, 1, amount, buffer.data(), &read_len) <
-                  0) {
-                Logger::warn("DB executor '{}': LOB read failed: {}",
-                             m_impl->m_db.m_name, m_impl->describe_error());
-                buffer.clear();
-              } else {
-                buffer.resize(read_len);
-              }
-            }
-          }
-          value = column.m_is_blob ? base64::to_base64(buffer) : buffer;
-          break;
-        }
-        default:
-          value = nullptr;
-          break;
-        }
-      }
-      row.push_back(std::move(value));
+    auto maybe_row = extract_oracle_row(
+        m_impl->m_context, m_impl->m_db.m_name, ps.m_stmt, columns,
+        num_query_columns);
+    if (!maybe_row) {
+      return make_db_sql_error(status_code, m_impl->describe_error());
     }
-    if (!rows.try_add(std::move(row))) {
+    if (!rows.try_add(std::move(*maybe_row))) {
       break;
     }
   }
@@ -573,207 +630,46 @@ int OracleQueryExecutor::stream_query(const std::string &sql,
   dpiConn *conn = *maybe_conn;
   const ConnGuard conn_guard{this, conn};
 
-  dpiStmt *stmt_raw = nullptr;
-  if (dpiConn_prepareStmt(conn, 0, sql.data(),
-                          static_cast<uint32_t>(sql.size()), nullptr, 0,
-                          &stmt_raw) < 0) {
+  const PreparedStmt ps =
+      prepare_and_execute(m_impl->m_context, conn, sql, params);
+  if (!ps.m_stmt) {
     status_code = 422;
     return 0;
   }
-  const StmtGuard stmt_guard{stmt_raw};
+  const StmtGuard stmt_guard{ps.m_stmt};
+  const auto &columns = ps.m_columns;
+  const uint32_t num_query_columns = static_cast<uint32_t>(columns.size());
 
-  for (const auto &[name, value] : params.items()) {
-    dpiData data{};
-    std::string str_value;
-    dpiNativeTypeNum native = DPI_NATIVE_TYPE_INT64;
-    if (value.is_null()) {
-      data.isNull = 1;
-      native = DPI_NATIVE_TYPE_NULL;
-    } else if (value.is_boolean()) {
-      data.value.asInt64 = value.get<bool>() ? 1 : 0;
-    } else if (value.is_number_integer()) {
-      data.value.asInt64 = value.get<int64_t>();
-    } else if (value.is_number_float()) {
-      data.value.asDouble = value.get<double>();
-      native = DPI_NATIVE_TYPE_DOUBLE;
-    } else if (value.is_string()) {
-      str_value = value.get<std::string>();
-      data.value.asBytes.ptr = str_value.data();
-      data.value.asBytes.length = static_cast<uint32_t>(str_value.size());
-      native = DPI_NATIVE_TYPE_BYTES;
-    }
-    std::string bind_name = name;
-    if (!bind_name.empty() && bind_name.front() == ':') {
-      bind_name.erase(0, 1);
-    }
-    if (dpiStmt_bindValueByName(stmt_raw, bind_name.data(),
-                                static_cast<uint32_t>(bind_name.size()),
-                                native, &data) < 0) {
-      status_code = 422;
-      return 0;
-    }
-  }
-
-  uint32_t num_query_columns = 0;
-  if (dpiStmt_execute(stmt_raw, DPI_MODE_EXEC_DEFAULT, &num_query_columns) <
-      0) {
-    status_code = 422;
-    return 0;
-  }
-  if (num_query_columns == 0) {
-    status_code = 422;
-    return 0;
-  }
-
-  std::vector<ColumnPlan> columns;
-  columns.reserve(num_query_columns);
   std::vector<std::pair<std::string, std::string>> name_type;
-  name_type.reserve(num_query_columns);
-  for (uint32_t pos = 1; pos <= num_query_columns; ++pos) {
-    dpiQueryInfo info{};
-    if (dpiStmt_getQueryInfo(stmt_raw, pos, &info) < 0) {
-      status_code = 422;
-      return 0;
-    }
-    ColumnPlan column;
-    column.m_name.assign(info.name, info.nameLength);
-    column.m_oracle_type = info.typeInfo.oracleTypeNum;
-    column.m_is_blob = info.typeInfo.oracleTypeNum == DPI_ORACLE_TYPE_BLOB ||
-                       info.typeInfo.oracleTypeNum == DPI_ORACLE_TYPE_BFILE;
-    switch (info.typeInfo.oracleTypeNum) {
-    case DPI_ORACLE_TYPE_NATIVE_FLOAT:
-    case DPI_ORACLE_TYPE_NATIVE_DOUBLE:
-      column.m_native_type = DPI_NATIVE_TYPE_DOUBLE;
-      break;
-    case DPI_ORACLE_TYPE_NATIVE_INT:
-    case DPI_ORACLE_TYPE_BOOLEAN:
-      column.m_native_type = DPI_NATIVE_TYPE_INT64;
-      break;
-    case DPI_ORACLE_TYPE_NATIVE_UINT:
-      column.m_native_type = DPI_NATIVE_TYPE_UINT64;
-      break;
-    case DPI_ORACLE_TYPE_DATE:
-    case DPI_ORACLE_TYPE_TIMESTAMP:
-    case DPI_ORACLE_TYPE_TIMESTAMP_TZ:
-    case DPI_ORACLE_TYPE_TIMESTAMP_LTZ:
-      column.m_native_type = DPI_NATIVE_TYPE_TIMESTAMP;
-      break;
-    case DPI_ORACLE_TYPE_INTERVAL_DS:
-      column.m_native_type = DPI_NATIVE_TYPE_INTERVAL_DS;
-      break;
-    case DPI_ORACLE_TYPE_INTERVAL_YM:
-      column.m_native_type = DPI_NATIVE_TYPE_INTERVAL_YM;
-      break;
-    case DPI_ORACLE_TYPE_CLOB:
-    case DPI_ORACLE_TYPE_NCLOB:
-    case DPI_ORACLE_TYPE_BLOB:
-    case DPI_ORACLE_TYPE_BFILE:
-      column.m_native_type = DPI_NATIVE_TYPE_LOB;
-      break;
-    default:
-      column.m_native_type = DPI_NATIVE_TYPE_BYTES;
-      break;
-    }
-    if (column.m_native_type == DPI_NATIVE_TYPE_BYTES) {
-      column.m_buffer_size = info.typeInfo.clientSizeInBytes;
-      if (column.m_buffer_size == 0) {
-        column.m_buffer_size = 1024;
-      }
-      column.m_buffer_size =
-          std::min(column.m_buffer_size, g_max_inline_bytes);
-    }
-    if (dpiStmt_defineValue(stmt_raw, pos, column.m_oracle_type,
-                            column.m_native_type, column.m_buffer_size, 1,
-                            nullptr) < 0) {
-      status_code = 422;
-      return 0;
-    }
-    columns.push_back(std::move(column));
-    name_type.emplace_back(columns.back().m_name,
-                           oracle_type_name(columns.back().m_oracle_type));
+  name_type.reserve(columns.size());
+  for (const auto &column : columns) {
+    name_type.emplace_back(column.m_name,
+                           oracle_type_name(column.m_oracle_type));
   }
   columns_out = make_db_columns_json(name_type);
 
   int found = 0;
   uint32_t buffer_row_index = 0;
   while (true) {
-    if (dpiStmt_fetch(stmt_raw, &found, &buffer_row_index) < 0) {
+    if (dpiStmt_fetch(ps.m_stmt, &found, &buffer_row_index) < 0) {
       status_code = 422;
       return 0;
     }
     if (!found) {
       break;
     }
-    json row = json::array();
-    for (uint32_t pos = 1; pos <= num_query_columns; ++pos) {
-      dpiNativeTypeNum native_type = DPI_NATIVE_TYPE_NULL;
-      dpiData *data = nullptr;
-      if (dpiStmt_getQueryValue(stmt_raw, pos, &native_type, &data) < 0 ||
-          !data) {
-        status_code = 422;
-        return 0;
-      }
-      const auto &column = columns[pos - 1];
-      json value = nullptr;
-      if (!data->isNull) {
-        switch (column.m_native_type) {
-        case DPI_NATIVE_TYPE_BYTES:
-          value = std::string(data->value.asBytes.ptr,
-                              data->value.asBytes.length);
-          break;
-        case DPI_NATIVE_TYPE_INT64:
-          value = data->value.asInt64;
-          break;
-        case DPI_NATIVE_TYPE_UINT64:
-          value = data->value.asUint64;
-          break;
-        case DPI_NATIVE_TYPE_DOUBLE:
-          value = data->value.asDouble;
-          break;
-        case DPI_NATIVE_TYPE_TIMESTAMP:
-          value = format_timestamp(data->value.asTimestamp);
-          break;
-        case DPI_NATIVE_TYPE_INTERVAL_DS:
-          value = format_interval_ds(data->value.asIntervalDS);
-          break;
-        case DPI_NATIVE_TYPE_INTERVAL_YM:
-          value = format_interval_ym(data->value.asIntervalYM);
-          break;
-        case DPI_NATIVE_TYPE_LOB: {
-          dpiLob *lob = data->value.asLOB;
-          std::string buffer;
-          if (lob) {
-            uint64_t lob_size = 0;
-            if (dpiLob_getSize(lob, &lob_size) == 0 && lob_size > 0) {
-              const uint64_t amount =
-                  std::min<uint64_t>(lob_size, g_max_lob_bytes);
-              buffer.resize(static_cast<size_t>(amount));
-              uint64_t read_len = 0;
-              if (dpiLob_readBytes(lob, 1, amount, buffer.data(), &read_len) <
-                  0) {
-                Logger::warn("DB executor '{}': LOB read failed: {}",
-                             m_impl->m_db.m_name, m_impl->describe_error());
-                buffer.clear();
-              } else {
-                buffer.resize(read_len);
-              }
-            }
-          }
-          value = column.m_is_blob ? base64::to_base64(buffer) : buffer;
-          break;
-        }
-        default:
-          value = nullptr;
-          break;
-        }
-      }
-      row.push_back(std::move(value));
+    auto maybe_row = extract_oracle_row(
+        m_impl->m_context, m_impl->m_db.m_name, ps.m_stmt, columns,
+        num_query_columns);
+    if (!maybe_row) {
+      status_code = 422;
+      return 0;
     }
     // max_rows <= 0 means unlimited.
     if (max_rows > 0 && row_count >= max_rows) {
       break;
     }
-    if (!row_cb(std::move(row))) {
+    if (!row_cb(std::move(*maybe_row))) {
       break;
     }
     ++row_count;
