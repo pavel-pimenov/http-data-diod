@@ -111,6 +111,35 @@ bool one_of(const std::string &val,
   return std::ranges::contains(opts, val);
 }
 
+// Templated validation helpers: collapse the repeated
+// `check(pred(value), std::format("Invalid X: {} (req)", value))` idiom that
+// dominated config.cpp. `check_rule` takes a predicate and a value; the label
+// is the config name, `requirement` the human-readable rule. A separate
+// overload covers binary predicates (in_range) with an extra bound.
+template <typename T, typename Pred>
+void check_rule(ConfigChecker &check, Pred pred, const T &value,
+                std::string_view label, std::string_view requirement) {
+  check(pred(value),
+        std::format("Invalid {}: {} ({})", label, value, requirement));
+}
+
+template <typename T, typename Pred, typename Bound>
+void check_rule(ConfigChecker &check, Pred pred, const T &value,
+                const Bound &bound, std::string_view label,
+                std::string_view requirement) {
+  check(pred(value, bound),
+        std::format("Invalid {}: {} ({})", label, value, requirement));
+}
+
+// Ternary-predicate overload for in_range(value, lo, hi).
+template <typename T, typename Pred, typename Lo, typename Hi>
+void check_rule(ConfigChecker &check, Pred pred, const T &value, const Lo &lo,
+                const Hi &hi, std::string_view label,
+                std::string_view requirement) {
+  check(pred(value, lo, hi),
+        std::format("Invalid {}: {} ({})", label, value, requirement));
+}
+
 // True when the pattern compiles as a POSIX extended regex (the same syntax
 // std::regex uses with the default ECMAScript grammar for the path filter).
 bool is_valid_regex(const std::string &pattern) {
@@ -124,22 +153,16 @@ bool is_valid_regex(const std::string &pattern) {
 
 void validate_ports_and_timeouts(const Config &cfg, ConfigChecker &check) {
   // Ports
-  check(in_range(cfg.m_proxy.m_port, net_limits::kMinTcpPort,
-                net_limits::kMaxTcpPort),
-        std::format("Invalid proxy port: {} (must be 1-65535)",
-                    cfg.m_proxy.m_port));
-  check(in_range(cfg.m_server.m_port, net_limits::kMinTcpPort,
-                net_limits::kMaxTcpPort),
-        std::format("Invalid L2 server port: {} (must be 1-65535)",
-                    cfg.m_server.m_port));
+  check_rule(check, in_range, cfg.m_proxy.m_port, net_limits::kMinTcpPort,
+             net_limits::kMaxTcpPort, "proxy port", "must be 1-65535");
+  check_rule(check, in_range, cfg.m_server.m_port, net_limits::kMinTcpPort,
+             net_limits::kMaxTcpPort, "L2 server port", "must be 1-65535");
 
   // Timeouts
-  check(positive(cfg.m_proxy.m_request_timeout_seconds),
-        std::format("Invalid request timeout: {} (must be > 0)",
-                    cfg.m_proxy.m_request_timeout_seconds));
-  check(positive(cfg.m_proxy.m_http_timeout_seconds),
-        std::format("Invalid HTTP timeout: {} (must be > 0)",
-                    cfg.m_proxy.m_http_timeout_seconds));
+  check_rule(check, positive, cfg.m_proxy.m_request_timeout_seconds,
+             "request timeout", "must be > 0");
+  check_rule(check, positive, cfg.m_proxy.m_http_timeout_seconds,
+             "HTTP timeout", "must be > 0");
 }
 
 void validate_mode_and_urls(const Config &cfg, ConfigChecker &check) {
@@ -195,23 +218,17 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
   check(one_of(cfg.m_app.m_thread_pool_type, {"custom", "none"}),
         std::format("Invalid thread pool type: {} (must be 'custom' or 'none')",
                     cfg.m_app.m_thread_pool_type));
-  check(positive(cfg.m_worker.m_threads),
-        std::format("Invalid L2 worker threads: {} (must be > 0)",
-                    cfg.m_worker.m_threads));
-  check(non_negative(cfg.m_worker.m_queue_size),
-        std::format("Invalid L2 worker queue size: {} (must be >= 0, "
-                    "0 = auto)",
-                    cfg.m_worker.m_queue_size));
-  check(non_negative(cfg.m_proxy.m_max_retries),
-        std::format("Invalid max retries: {} (must be >= 0)",
-                    cfg.m_proxy.m_max_retries));
-  check(non_negative(cfg.m_proxy.m_max_queued_requests),
-        std::format("Invalid L2_PROXY_MAX_QUEUED_REQUESTS: {} (must be >= 0, "
-                    "0 = automatic bound)",
-                    cfg.m_proxy.m_max_queued_requests));
-  check(positive(cfg.m_proxy.m_response_cache_ttl_ms),
-        std::format("Invalid PROXY_RESPONSE_CACHE_TTL_MS: {} (must be > 0)",
-                    cfg.m_proxy.m_response_cache_ttl_ms));
+  check_rule(check, positive, cfg.m_worker.m_threads, "L2 worker threads",
+             "must be > 0");
+  check_rule(check, non_negative, cfg.m_worker.m_queue_size,
+             "L2 worker queue size", "must be >= 0, 0 = auto");
+  check_rule(check, non_negative, cfg.m_proxy.m_max_retries, "max retries",
+             "must be >= 0");
+  check_rule(check, non_negative, cfg.m_proxy.m_max_queued_requests,
+             "L2_PROXY_MAX_QUEUED_REQUESTS",
+             "must be >= 0, 0 = automatic bound");
+  check_rule(check, positive, cfg.m_proxy.m_response_cache_ttl_ms,
+             "PROXY_RESPONSE_CACHE_TTL_MS", "must be > 0");
   // The path filter is a POSIX regex compiled at startup: a malformed pattern
   // must fail the config, not crash the proxy on the first matching request.
   if (!cfg.m_proxy.m_response_cache_path_filter.empty()) {
@@ -219,34 +236,28 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
           std::format("Invalid PROXY_RESPONSE_CACHE_PATH_FILTER regex: '{}'",
                       cfg.m_proxy.m_response_cache_path_filter));
   }
-  check(positive(cfg.m_proxy.m_http_pool_size),
-        std::format("Invalid HTTP pool size: {} (must be > 0)",
-                    cfg.m_proxy.m_http_pool_size));
+  check_rule(check, positive, cfg.m_proxy.m_http_pool_size, "HTTP pool size",
+             "must be > 0");
   check(cfg.m_proxy.m_http_pool_size <=
               net_limits::kRecommendedHttpPoolSize,
         std::format("Very large HTTP pool size: {} (recommended: < 1000)",
                     cfg.m_proxy.m_http_pool_size),
         false);
-  check(positive(cfg.m_proxy.m_http_pool_idle_timeout_seconds),
-        std::format("Invalid HTTP_POOL_IDLE_TIMEOUT_SECONDS: {} (must be > 0)",
-                    cfg.m_proxy.m_http_pool_idle_timeout_seconds));
+  check_rule(check, positive, cfg.m_proxy.m_http_pool_idle_timeout_seconds,
+             "HTTP_POOL_IDLE_TIMEOUT_SECONDS", "must be > 0");
 }
 
 void validate_nats_and_db_query(const Config &cfg, ConfigChecker &check) {
   // NATS (used only in proxy/worker modes)
   if (cfg.m_app.m_mode == "proxy" || cfg.m_app.m_mode == "worker") {
-    check(in_range(cfg.m_nats.m_port, net_limits::kMinTcpPort,
-                net_limits::kMaxTcpPort),
-          std::format("Invalid NATS port: {} (must be 1-65535)",
-                      cfg.m_nats.m_port));
+    check_rule(check, in_range, cfg.m_nats.m_port, net_limits::kMinTcpPort,
+               net_limits::kMaxTcpPort, "NATS port", "must be 1-65535");
     check(!cfg.m_nats.m_host.empty(), "NATS host cannot be empty");
     check(!cfg.m_nats.m_subject.empty(), "NATS subject cannot be empty");
-    check(positive(cfg.m_nats.m_timeout_ms),
-          std::format("Invalid NATS_TIMEOUT_MS: {} (must be > 0)",
-                      cfg.m_nats.m_timeout_ms));
-    check(positive(cfg.m_nats.m_connect_timeout_ms),
-          std::format("Invalid NATS_CONNECT_TIMEOUT_MS: {} (must be > 0)",
-                      cfg.m_nats.m_connect_timeout_ms));
+    check_rule(check, positive, cfg.m_nats.m_timeout_ms, "NATS_TIMEOUT_MS",
+               "must be > 0");
+    check_rule(check, positive, cfg.m_nats.m_connect_timeout_ms,
+               "NATS_CONNECT_TIMEOUT_MS", "must be > 0");
 
     // NATS TLS
     if (cfg.m_nats.m_enable_tls) {
@@ -260,15 +271,12 @@ void validate_nats_and_db_query(const Config &cfg, ConfigChecker &check) {
     if (cfg.m_db_query.m_enabled) {
       check(!cfg.m_db_query.m_subject.empty(),
             "DB_QUERY_NATS_SUBJECT cannot be empty");
-      check(positive(cfg.m_db_query.m_timeout_ms),
-            std::format("Invalid DB_QUERY_NATS_TIMEOUT_MS: {} (must be > 0)",
-                        cfg.m_db_query.m_timeout_ms));
-      check(positive(cfg.m_db_query.m_default_timeout_ms),
-            std::format("Invalid DB_QUERY_DEFAULT_TIMEOUT_MS: {} (must be > 0)",
-                        cfg.m_db_query.m_default_timeout_ms));
-      check(positive(cfg.m_db_query.m_default_max_rows),
-            std::format("Invalid DB_QUERY_DEFAULT_MAX_ROWS: {} (must be > 0)",
-                        cfg.m_db_query.m_default_max_rows));
+      check_rule(check, positive, cfg.m_db_query.m_timeout_ms,
+                 "DB_QUERY_NATS_TIMEOUT_MS", "must be > 0");
+      check_rule(check, positive, cfg.m_db_query.m_default_timeout_ms,
+                 "DB_QUERY_DEFAULT_TIMEOUT_MS", "must be > 0");
+      check_rule(check, positive, cfg.m_db_query.m_default_max_rows,
+                 "DB_QUERY_DEFAULT_MAX_ROWS", "must be > 0");
       for (const auto &db : cfg.m_db_query.m_databases) {
         check(db.m_driver == "oracle" || db.m_driver == "postgres",
               std::format("DB '{}': unknown driver '{}'", db.m_name,
@@ -304,72 +312,53 @@ void validate_nats_and_db_query(const Config &cfg, ConfigChecker &check) {
 void validate_rate_limiting(const Config &cfg, ConfigChecker &check) {
   // Per-IP Rate Limiting
   if (cfg.m_rate_limit.m_per_ip.m_enabled) {
-    check(positive(cfg.m_rate_limit.m_per_ip.m_max_tokens),
-          std::format("Invalid PER_IP_MAX_TOKENS: {} (must be > 0)",
-                      cfg.m_rate_limit.m_per_ip.m_max_tokens));
-    check(positive(cfg.m_rate_limit.m_per_ip.m_refill_rate),
-          std::format("Invalid PER_IP_REFILL_RATE: {} (must be > 0)",
-                      cfg.m_rate_limit.m_per_ip.m_refill_rate));
-    check(positive(cfg.m_rate_limit.m_per_ip.m_max_ips),
-          std::format("Invalid PER_IP_MAX_IPS: {} (must be > 0)",
-                      cfg.m_rate_limit.m_per_ip.m_max_ips));
-    check(non_negative(cfg.m_rate_limit.m_per_ip.m_cleanup_ttl_seconds),
-          std::format("Invalid PER_IP_CLEANUP_TTL_SECONDS: {} (must be >= 0)",
-                      cfg.m_rate_limit.m_per_ip.m_cleanup_ttl_seconds));
+    check_rule(check, positive, cfg.m_rate_limit.m_per_ip.m_max_tokens,
+               "PER_IP_MAX_TOKENS", "must be > 0");
+    check_rule(check, positive, cfg.m_rate_limit.m_per_ip.m_refill_rate,
+               "PER_IP_REFILL_RATE", "must be > 0");
+    check_rule(check, positive, cfg.m_rate_limit.m_per_ip.m_max_ips,
+               "PER_IP_MAX_IPS", "must be > 0");
+    check_rule(check, non_negative,
+               cfg.m_rate_limit.m_per_ip.m_cleanup_ttl_seconds,
+               "PER_IP_CLEANUP_TTL_SECONDS", "must be >= 0");
   }
 
   // Global Rate Limiting
   if (cfg.m_rate_limit.m_global.m_enabled) {
-    check(positive(cfg.m_rate_limit.m_global.m_max_tokens),
-          std::format("Invalid GLOBAL_RATE_LIMIT_MAX_TOKENS: {} (must be > 0)",
-                      cfg.m_rate_limit.m_global.m_max_tokens));
-    check(positive(cfg.m_rate_limit.m_global.m_refill_rate),
-          std::format("Invalid GLOBAL_RATE_LIMIT_REFILL_RATE: {} (must be > 0)",
-                      cfg.m_rate_limit.m_global.m_refill_rate));
+    check_rule(check, positive, cfg.m_rate_limit.m_global.m_max_tokens,
+               "GLOBAL_RATE_LIMIT_MAX_TOKENS", "must be > 0");
+    check_rule(check, positive, cfg.m_rate_limit.m_global.m_refill_rate,
+               "GLOBAL_RATE_LIMIT_REFILL_RATE", "must be > 0");
   }
 }
 
 void validate_dedup_and_duplicates(const Config &cfg, ConfigChecker &check) {
   // Dedup cache
   if (cfg.m_dedup.m_enabled) {
-    check(positive(cfg.m_dedup.m_max_entries),
-          std::format("Invalid DEDUP_MAX_ENTRIES: {} (must be > 0)",
-                      cfg.m_dedup.m_max_entries));
-    check(positive(cfg.m_dedup.m_ttl_ms),
-          std::format("Invalid DEDUP_TTL_MS: {} (must be > 0)",
-                      cfg.m_dedup.m_ttl_ms));
+    check_rule(check, positive, cfg.m_dedup.m_max_entries, "DEDUP_MAX_ENTRIES",
+               "must be > 0");
+    check_rule(check, positive, cfg.m_dedup.m_ttl_ms, "DEDUP_TTL_MS",
+               "must be > 0");
   }
 
   // Duplicate detection
   if (cfg.m_duplicate.m_enabled) {
-    check(positive(cfg.m_duplicate.m_top_n),
-          std::format("Invalid DUPLICATE_DETECTION_TOP_N: {} (must be > 0)",
-                      cfg.m_duplicate.m_top_n));
-    check(
-        positive(cfg.m_duplicate.m_max_entries),
-        std::format(
-            "Invalid DUPLICATE_DETECTION_MAX_ENTRIES: {} (must be > 0)",
-            cfg.m_duplicate.m_max_entries));
-    check(positive(cfg.m_duplicate.m_ttl_ms),
-          std::format("Invalid DUPLICATE_DETECTION_TTL_MS: {} (must be > 0)",
-                      cfg.m_duplicate.m_ttl_ms));
-    check(non_negative(cfg.m_duplicate.m_max_clients),
-          std::format(
-              "Invalid DUPLICATE_DETECTION_MAX_CLIENTS: {} (must be >= 0, "
-              "0 = unbounded)",
-              cfg.m_duplicate.m_max_clients));
-    check(non_negative(cfg.m_duplicate.m_client_ttl_ms),
-          std::format(
-              "Invalid DUPLICATE_DETECTION_CLIENT_TTL_MS: {} (must be >= 0, "
-              "0 = no TTL eviction)",
-              cfg.m_duplicate.m_client_ttl_ms));
-    check(non_negative(cfg.m_duplicate.m_max_body_bytes),
-          std::format(
-              "Invalid DUPLICATE_DETECTION_MAX_BODY_BYTES: {} (must be >= 0)",
-              cfg.m_duplicate.m_max_body_bytes));
-    check(non_negative(cfg.m_duplicate.m_log_threshold),
-          std::format("Invalid DUPLICATE_LOG_THRESHOLD: {} (must be >= 0)",
-                      cfg.m_duplicate.m_log_threshold));
+    check_rule(check, positive, cfg.m_duplicate.m_top_n,
+               "DUPLICATE_DETECTION_TOP_N", "must be > 0");
+    check_rule(check, positive, cfg.m_duplicate.m_max_entries,
+               "DUPLICATE_DETECTION_MAX_ENTRIES", "must be > 0");
+    check_rule(check, positive, cfg.m_duplicate.m_ttl_ms,
+               "DUPLICATE_DETECTION_TTL_MS", "must be > 0");
+    check_rule(check, non_negative, cfg.m_duplicate.m_max_clients,
+               "DUPLICATE_DETECTION_MAX_CLIENTS",
+               "must be >= 0, 0 = unbounded");
+    check_rule(check, non_negative, cfg.m_duplicate.m_client_ttl_ms,
+               "DUPLICATE_DETECTION_CLIENT_TTL_MS",
+               "must be >= 0, 0 = no TTL eviction");
+    check_rule(check, non_negative, cfg.m_duplicate.m_max_body_bytes,
+               "DUPLICATE_DETECTION_MAX_BODY_BYTES", "must be >= 0");
+    check_rule(check, non_negative, cfg.m_duplicate.m_log_threshold,
+               "DUPLICATE_LOG_THRESHOLD", "must be >= 0");
   }
 }
 
@@ -381,9 +370,8 @@ void validate_spider(const Config &cfg, ConfigChecker &check) {
         "DB_SPIDER_OUTPUT_DIR cannot be empty");
   check(!cfg.m_spider.m_config_file.empty(),
         "DB_SPIDER_CONFIG_FILE cannot be empty");
-  check(non_negative(cfg.m_spider.m_interval_seconds),
-        std::format("Invalid DB_SPIDER_INTERVAL_SECONDS: {} (must be >= 0)",
-                    cfg.m_spider.m_interval_seconds));
+  check_rule(check, non_negative, cfg.m_spider.m_interval_seconds,
+             "DB_SPIDER_INTERVAL_SECONDS", "must be >= 0");
   check(!cfg.m_spider.m_databases.empty(),
         "DB spider: no databases configured (DB_SPIDER_CONFIG_FILE has no [db:...] sections)");
   for (const auto &db : cfg.m_spider.m_databases) {
@@ -431,9 +419,8 @@ void validate_tracing(const Config &cfg, ConfigChecker &check) {
   check(cfg.m_tracing.m_batch_size > 0,
         std::format("Invalid tracing batch size: {} (must be > 0)",
                     cfg.m_tracing.m_batch_size));
-  check(positive(cfg.m_tracing.m_flush_interval_ms),
-        std::format("Invalid tracing flush interval: {} (must be > 0)",
-                    cfg.m_tracing.m_flush_interval_ms));
+  check_rule(check, positive, cfg.m_tracing.m_flush_interval_ms,
+             "tracing flush interval", "must be > 0");
   check(cfg.m_tracing.m_sample_rate >= 0.0 && cfg.m_tracing.m_sample_rate <= 1.0,
         std::format("Invalid tracing sample rate: {} (must be 0.0-1.0)",
                     cfg.m_tracing.m_sample_rate));
@@ -442,13 +429,10 @@ void validate_tracing(const Config &cfg, ConfigChecker &check) {
                     cfg.m_sentry.m_sample_rate));
   // Tracing outage circuit-breaker: threshold must trip at least after one
   // failure, cooldown must stay within [base, max].
-  check(positive(cfg.m_tracing.m_outage_failure_threshold),
-        std::format("Invalid tracing outage failure threshold: {} "
-                    "(must be > 0)",
-                    cfg.m_tracing.m_outage_failure_threshold));
-  check(positive(cfg.m_tracing.m_outage_cooldown_base_ms),
-        std::format("Invalid tracing outage cooldown base: {} (must be > 0)",
-                    cfg.m_tracing.m_outage_cooldown_base_ms));
+  check_rule(check, positive, cfg.m_tracing.m_outage_failure_threshold,
+             "tracing outage failure threshold", "must be > 0");
+  check_rule(check, positive, cfg.m_tracing.m_outage_cooldown_base_ms,
+             "tracing outage cooldown base", "must be > 0");
   check(cfg.m_tracing.m_outage_cooldown_max_ms >=
             cfg.m_tracing.m_outage_cooldown_base_ms,
         std::format("Invalid tracing outage cooldown max: {} (must be >= "
