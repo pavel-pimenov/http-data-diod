@@ -248,6 +248,19 @@ public:
     // are base64-encoded in the NATS envelope (body_is_binary) and decoded by
     // the worker, so arbitrary bytes survive the JSON transport.
     bool m_raw_body_passthrough{false};
+    // POST response cache (proxy-side, off by default). Serves repeated
+    // identical POST requests (same method+path+body) straight from a bounded
+    // TTL cache without hitting NATS/the worker — the C++ analog of the
+    // nginx proxy_cache for POST. Useful for idempotent reads like
+    // GantPool/GetGantDescr with a fixed body.
+    bool m_response_cache_enabled{false};
+    // Cache entry lifetime in ms. After this a matching request is a MISS and
+    // repopulates the cache.
+    uint64_t m_response_cache_ttl_ms{10000};
+    // Bound on the number of cached (key -> response) entries. 0 disables the
+    // capacity limit (memory risk); a nonzero value evicts the least-recently
+    // used entry when the map is full.
+    size_t m_response_cache_max_entries{1000};
   };
 
   // Upstream l2-server HTTP endpoint(s) that the proxy (and the worker when

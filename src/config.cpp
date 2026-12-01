@@ -197,6 +197,9 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
         std::format("Invalid L2_PROXY_MAX_QUEUED_REQUESTS: {} (must be >= 0, "
                     "0 = automatic bound)",
                     cfg.m_proxy.m_max_queued_requests));
+  check(positive(cfg.m_proxy.m_response_cache_ttl_ms),
+        std::format("Invalid PROXY_RESPONSE_CACHE_TTL_MS: {} (must be > 0)",
+                    cfg.m_proxy.m_response_cache_ttl_ms));
   check(positive(cfg.m_proxy.m_http_pool_size),
         std::format("Invalid HTTP pool size: {} (must be > 0)",
                     cfg.m_proxy.m_http_pool_size));
@@ -548,6 +551,17 @@ void Config::load_server_timeout_config() {
   m_proxy.m_raw_body_passthrough =
       get_env_bool("PROXY_RAW_BODY_PASSTHROUGH",
                    m_proxy.m_raw_body_passthrough);
+  m_proxy.m_response_cache_enabled =
+      get_env_bool("PROXY_RESPONSE_CACHE_ENABLED",
+                   m_proxy.m_response_cache_enabled);
+  m_proxy.m_response_cache_ttl_ms =
+      static_cast<uint64_t>(get_env_int(
+          "PROXY_RESPONSE_CACHE_TTL_MS",
+          static_cast<int>(m_proxy.m_response_cache_ttl_ms)));
+  m_proxy.m_response_cache_max_entries =
+      static_cast<size_t>(get_env_int(
+          "PROXY_RESPONSE_CACHE_MAX_ENTRIES",
+          static_cast<int>(m_proxy.m_response_cache_max_entries)));
   m_ssl.m_enable_server_certificate_verification =
       get_env_bool("ENABLE_SSL_SERVER_CERTIFICATE_VERIFICATION",
                    m_ssl.m_enable_server_certificate_verification);

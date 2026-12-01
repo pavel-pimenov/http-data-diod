@@ -8,6 +8,7 @@
 #include "db_query_utils.hpp"
 #include "dedup_cache.hpp"
 #include "duplicate_detector.hpp"
+#include "response_cache.hpp"
 #include "header_utils.hpp"
 #include "http_setup.hpp"
 #include "error_types.hpp"
@@ -2610,6 +2611,151 @@ TEST_CASE("DuplicateDetector: max_clients=0 keeps unbounded tracking",
 // ============================================================================
 // DedupCache tests
 // ============================================================================
+
+TEST_CASE("ResponseCache: identical POST is a HIT, distinct body is a MISS",
+          "[response-cache]") {
+  ResponseCache::Options options;
+  ResponseCache cache(options);
+
+  int status = 0;
+  std::string body, ct;
+  REQUIRE_FALSE(cache.get("POST", "/GantPool/GetGantDescr",
+                          R"({"v":1})", status, body, ct));
+
+  cache.put("POST", "/GantPool/GetGantDescr", R"({"v":1})", 200,
+            R"({"ok":true})", "application/json");
+  REQUIRE(cache.get("POST", "/GantPool/GetGantDescr", R"({"v":1})",
+                    status, body, ct));
+  REQUIRE(status == 200);
+  REQUIRE(body == R"({"ok":true})");
+  REQUIRE(ct == "application/json");
+
+  // A different body is a MISS.
+  REQUIRE_FALSE(cache.get("POST", "/GantPool/GetGantDescr", R"({"v":2})",
+                          status, body, ct));
+}
+
+TEST_CASE("ResponseCache: key includes method and path", "[response-cache]") {
+  ResponseCache cache;
+  cache.put("POST", "/a", "body", 200, "resp-a", "application/json");
+  cache.put("GET", "/a", "body", 200, "resp-g", "application/json");
+  cache.put("POST", "/b", "body", 200, "resp-b", "application/json");
+
+  int status = 0;
+  std::string body, ct;
+  REQUIRE(cache.get("POST", "/a", "body", status, body, ct));
+  REQUIRE(body == "resp-a");
+  REQUIRE(cache.get("GET", "/a", "body", status, body, ct));
+  REQUIRE(body == "resp-g");
+  REQUIRE(cache.get("POST", "/b", "body", status, body, ct));
+  REQUIRE(body == "resp-b");
+}
+
+TEST_CASE("ResponseCache: non-200 responses are not cached",
+          "[response-cache]") {
+  ResponseCache cache;
+  cache.put("POST", "/x", "body", 503, "err", "application/json");
+
+  int status = 0;
+  std::string body, ct;
+  REQUIRE_FALSE(cache.get("POST", "/x", "body", status, body, ct));
+}
+
+TEST_CASE("ResponseCache: entries expire after TTL", "[response-cache]") {
+  ResponseCache::Options options;
+  options.m_ttl_ms = 40;
+  ResponseCache cache(options);
+
+  cache.put("POST", "/x", "body", 200, "resp", "application/json");
+  int status = 0;
+  std::string body, ct;
+  REQUIRE(cache.get("POST", "/x", "body", status, body, ct));
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(80));
+  REQUIRE_FALSE(cache.get("POST", "/x", "body", status, body, ct));
+}
+
+TEST_CASE("ResponseCache: bounded cache evicts LRU at capacity",
+          "[response-cache]") {
+  ResponseCache::Options options;
+  options.m_max_entries = 2;
+  ResponseCache cache(options);
+
+  cache.put("POST", "/a", "1", 200, "a", "application/json");
+  cache.put("POST", "/b", "1", 200, "b", "application/json");
+  // Touch /a so /b becomes the LRU.
+  int status = 0;
+  std::string body, ct;
+  cache.get("POST", "/a", "1", status, body, ct);
+  cache.put("POST", "/c", "1", 200, "c", "application/json"); // evicts /b
+
+  REQUIRE(cache.get("POST", "/a", "1", status, body, ct));
+  REQUIRE(cache.get("POST", "/c", "1", status, body, ct));
+  REQUIRE_FALSE(cache.get("POST", "/b", "1", status, body, ct));
+}
+
+TEST_CASE("ResponseCache: disabled cache never stores", "[response-cache]") {
+  ResponseCache::Options options;
+  options.m_enabled = false;
+  ResponseCache cache(options);
+
+  cache.put("POST", "/x", "body", 200, "resp", "application/json");
+  int status = 0;
+  std::string body, ct;
+  REQUIRE_FALSE(cache.get("POST", "/x", "body", status, body, ct));
+  REQUIRE(cache.size() == 0);
+}
+
+TEST_CASE("ResponseCache: evictions are reported by reason",
+          "[response-cache]") {
+  std::array<size_t, 2> evicted{};
+  auto sink = [&evicted](ResponseCache::EvictionReason reason, size_t count) {
+    const auto idx = static_cast<size_t>(reason);
+    if (idx < evicted.size()) {
+      evicted[idx] += count;
+    }
+  };
+  const auto ttl = static_cast<size_t>(ResponseCache::EvictionReason::TTL);
+  const auto cap = static_cast<size_t>(ResponseCache::EvictionReason::CAP);
+
+  // TTL eviction.
+  {
+    ResponseCache::Options options;
+    options.m_ttl_ms = 40;
+    ResponseCache cache(options, sink);
+    cache.put("POST", "/x", "body", 200, "resp", "application/json");
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    int status = 0;
+    std::string body, ct;
+    cache.get("POST", "/x", "body", status, body, ct);
+    REQUIRE(evicted[ttl] == 1);
+  }
+
+  // Capacity eviction.
+  {
+    ResponseCache::Options options;
+    options.m_max_entries = 1;
+    ResponseCache cache(options, sink);
+    cache.put("POST", "/a", "1", 200, "a", "application/json");
+    cache.put("POST", "/b", "1", 200, "b", "application/json");
+    REQUIRE(evicted[cap] == 1);
+  }
+}
+
+TEST_CASE("ResponseCache: report reflects state", "[response-cache]") {
+  ResponseCache::Options options;
+  options.m_enabled = true;
+  options.m_ttl_ms = 5000;
+  options.m_max_entries = 7;
+  ResponseCache cache(options);
+
+  cache.put("POST", "/x", "body", 200, "resp", "application/json");
+  const auto report = cache.report();
+  REQUIRE(report["enabled"] == true);
+  REQUIRE(report["entries"] == 1);
+  REQUIRE(report["ttl_ms"] == 5000);
+  REQUIRE(report["max_entries"] == 7);
+}
 
 TEST_CASE("DedupCache: disabled cache never hits and never stores",
           "[dedup-cache]") {

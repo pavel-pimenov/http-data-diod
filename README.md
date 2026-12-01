@@ -402,6 +402,10 @@ Rate limiting применяется **только к `l2-proxy`** (в режи
 - `l2_proxy_health_ready` — готовность прокси по `/health/ready` (1/0, gauge).
 - `l2_proxy_duplicate_tracked_clients` — число client_id, отслеживаемых duplicate-детектором (gauge; ограничено `DUPLICATE_DETECTION_MAX_CLIENTS`, idle-счётчики чистит `DUPLICATE_DETECTION_CLIENT_TTL_MS`).
 - `l2_proxy_duplicate_cache_evictions_total{reason}` — что вытеснил duplicate-детектор (counter с меткой `reason`): `body_ttl`/`body_cap` (тело забыто — по TTL или по лимиту `DUPLICATE_DETECTION_MAX_ENTRIES`), `client_ttl`/`client_cap` (счётчик client_id забыт — по TTL или по лимиту `DUPLICATE_DETECTION_MAX_CLIENTS`). Каждое вытеснение **молча отключает** детектирование дублей для соответствующего тела или client_id: следующая доставка выглядит как первая. Поэтому ненулевая частота вытеснений — это не «детектор работает», а «детектор забывает» (либо память под контролем, либо дубли перестают ловиться).
+- `l2_proxy_response_cache_hits_total` — POST-запросы, отданные прямо из прокси-кеша ответов (counter). Кеш выключен по умолчанию (`PROXY_RESPONSE_CACHE_ENABLED=false`); включается для идемпотентных POST (например `GantPool/GetGantDescr` с фиксированным телом), чтобы не гонять одинаковые запросы через NATS/воркера.
+- `l2_proxy_response_cache_misses_total` — POST-запросы, промахнувшиеся мимо прокси-кеша ответов и ушедшие в бэкенд (counter).
+- `l2_proxy_response_cache_entries` — текущее число записей в прокси-кеше ответов (gauge, bound `PROXY_RESPONSE_CACHE_MAX_ENTRIES`).
+- `l2_proxy_response_cache_evictions_total{reason}` — вытеснения из прокси-кеша ответов (counter с меткой `reason`): `ttl` (запись истекла по `PROXY_RESPONSE_CACHE_TTL_MS`), `cap` (достигнут `PROXY_RESPONSE_CACHE_MAX_ENTRIES`, вытеснена LRU-запись). Каждое вытеснение молча делает следующий одинаковый запрос MISS.
 - `l2_worker_responses_total{status="..."}` — ответы воркера, отданные по NATS, по HTTP-статусу (counter family).
 - `l2_worker_in_flight_requests` — запросы, обрабатываемые воркером прямо сейчас (gauge).
 - `l2_worker_queue_size` — глубина очереди пула потоков воркера (gauge, ранний сигнал backpressure); опрашивается фоновым тикером раз в ~5с.
@@ -760,6 +764,10 @@ HTTP-эндпоинт.
 | `l2_proxy_health_ready` | gauge | — | Готовность `/health/ready` (1/0) |
 | `l2_proxy_duplicate_tracked_clients` | gauge | — | Число client_id, отслеживаемых duplicate-детектором (ограничено `DUPLICATE_DETECTION_MAX_CLIENTS`, idle-счётчики чистит TTL) |
 | `l2_proxy_duplicate_cache_evictions_total` | counter | `reason` | Вытеснения из duplicate-детектора: `body_ttl`/`body_cap` (тело забыто по TTL/лимиту), `client_ttl`/`client_cap` (счётчик client_id забыт) |
+| `l2_proxy_response_cache_hits_total` | counter | — | POST-запросы, отданные из прокси-кеша ответов |
+| `l2_proxy_response_cache_misses_total` | counter | — | POST-запросы, промахнувшиеся мимо прокси-кеша и ушедшие в бэкенд |
+| `l2_proxy_response_cache_entries` | gauge | — | Число записей в прокси-кеше ответов (bound `PROXY_RESPONSE_CACHE_MAX_ENTRIES`) |
+| `l2_proxy_response_cache_evictions_total` | counter | `reason` | Вытеснения из прокси-кеша ответов: `ttl` (истекла по TTL), `cap` (LRU по лимиту) |
 
 `l2_proxy_rejections_total{reason}` — umbrella-счётчик отказов прокси *до*
 передачи запроса воркеру, с закрытым набором причин:

@@ -12,6 +12,7 @@
 #include "rate_limiter.hpp"        // IWYU pragma: keep
 #include "rate_limiter_per_ip.hpp" // IWYU pragma: keep
 #include "duplicate_detector.hpp"  // IWYU pragma: keep
+#include "response_cache.hpp"      // IWYU pragma: keep
 #include "sentry_client.hpp"
 #include "trace_logger.hpp" // IWYU pragma: keep
 #include <chrono>
@@ -377,6 +378,20 @@ void AppContext::init_proxy_metrics() {
       reg_proxy.counter_family(
           "l2_proxy_duplicate_cache_evictions_total",
           "Entries dropped from the duplicate-POST detector, labeled by "
+          "reason (TTL expiry or capacity limit)"),
+      reg_proxy.counter(
+          "l2_proxy_response_cache_hits_total",
+          "Total number of POST requests served from the proxy response cache"),
+      reg_proxy.counter(
+          "l2_proxy_response_cache_misses_total",
+          "Total number of POST requests that missed the proxy response cache "
+          "and were forwarded to the backend"),
+      reg_proxy.gauge(
+          "l2_proxy_response_cache_entries",
+          "Current number of entries in the proxy POST response cache"),
+      reg_proxy.counter_family(
+          "l2_proxy_response_cache_evictions_total",
+          "Entries dropped from the proxy POST response cache, labeled by "
           "reason (TTL expiry or capacity limit)")});
 
   // prometheus-cpp exports a labeled family only after the first Add(), and a
@@ -400,6 +415,14 @@ void AppContext::init_proxy_metrics() {
   auto &evictions = m_proxy.m_metrics->m_duplicate_cache_evictions;
   for (const char *reason : DuplicateDetector::g_eviction_reason_names) {
     evictions.Add({{"reason", reason}});
+  }
+
+  // Same for the response-cache evictions: a healthy cache never evicts, so
+  // every reason gets its zero series up front.
+  auto &cache_evictions =
+      m_proxy.m_metrics->m_response_cache_evictions_total;
+  for (const char *reason : ResponseCache::g_eviction_reason_names) {
+    cache_evictions.Add({{"reason", reason}});
   }
 }
 

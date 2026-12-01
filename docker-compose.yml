@@ -535,6 +535,12 @@ services:
       # false = legacy behaviour (400 Invalid JSON). The bundled l2-server stub
       # speaks JSON, so only an external upstream enables this.
       - PROXY_RAW_BODY_PASSTHROUGH=${PROXY_RAW_BODY_PASSTHROUGH:-false}
+      # Proxy-side POST response cache (off by default). Serves repeated
+      # identical POST requests straight from a bounded TTL cache without
+      # hitting NATS/the worker (C++ analog of nginx proxy_cache for POST).
+      - PROXY_RESPONSE_CACHE_ENABLED=${PROXY_RESPONSE_CACHE_ENABLED:-false}
+      - PROXY_RESPONSE_CACHE_TTL_MS=${PROXY_RESPONSE_CACHE_TTL_MS:-10000}
+      - PROXY_RESPONSE_CACHE_MAX_ENTRIES=${PROXY_RESPONSE_CACHE_MAX_ENTRIES:-1000}
       - JAEGER_URL=http://jaeger:9411/api/v2/spans
       - ENABLE_TRACING=true
       # NATS Configuration

@@ -256,10 +256,11 @@ add_executable(l2-proxy
  trace_context_extractor.cpp
  request_data_preparer.cpp
  response_builder.cpp
-  server_handler.cpp
-  duplicate_detector.cpp
-  circuit_breaker.cpp
-  l2_worker.cpp
+   server_handler.cpp
+   duplicate_detector.cpp
+   response_cache.cpp
+   circuit_breaker.cpp
+   l2_worker.cpp
  l2_worker_nats.cpp
  trace_logger.cpp
  nats_client.cpp
@@ -307,7 +308,7 @@ set_source_files_properties(
     request_handler_db_gateway.cpp
     request_id_generator.cpp trace_context_extractor.cpp
     request_data_preparer.cpp response_builder.cpp server_handler.cpp
-    duplicate_detector.cpp
+    duplicate_detector.cpp response_cache.cpp
     PROPERTIES UNITY_GROUP "proxy-core")
 
 set_source_files_properties(
@@ -444,6 +445,7 @@ if(BUILD_TESTS)
         config.cpp
         string_utils.cpp
         duplicate_detector.cpp
+        response_cache.cpp
         circuit_breaker.cpp
         common_utils.cpp
         trace_logger.cpp

@@ -136,3 +136,18 @@ void RequestHandler::handle_duplicates(httplib::Response &res) const {
                       2, ' ', false, nlohmann::json::error_handler_t::replace),
                   "application/json");
 }
+
+void RequestHandler::handle_response_cache(httplib::Response &res) const {
+  // Simple report of the proxy POST response cache. When the cache is absent
+  // (non-proxy mode) or disabled this endpoint answers 404 so callers can
+  // distinguish "not supported here" from "empty cache".
+  if (!m_ctx.m_proxy.m_response_cache) {
+    set_json_error_response(res, http_status::kNotFound,
+                            "response cache not available in this mode");
+    return;
+  }
+  res.status = http_status::kOk;
+  res.set_content(m_ctx.m_proxy.m_response_cache->report().dump(
+                      2, ' ', false, nlohmann::json::error_handler_t::replace),
+                  "application/json");
+}

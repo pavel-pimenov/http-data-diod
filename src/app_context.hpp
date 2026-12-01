@@ -99,6 +99,12 @@ struct ProxyMetrics {
   // expiry or capacity limit): every eviction silently disables duplicate
   // detection for that body or client id.
   prometheus::Family<prometheus::Counter> &m_duplicate_cache_evictions;
+  // Proxy-side POST response cache (see ResponseCache). HIT/MISS counters,
+  // a live size gauge, and evictions by reason (ttl/cap).
+  prometheus::Counter &m_response_cache_hits_total;
+  prometheus::Counter &m_response_cache_misses_total;
+  prometheus::Gauge &m_response_cache_entries;
+  prometheus::Family<prometheus::Counter> &m_response_cache_evictions_total;
   // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
 
@@ -269,6 +275,7 @@ class NatsClient;
 class RateLimiter;
 class PerIPRateLimiter;
 class DuplicateDetector;
+class ResponseCache;
 class SentryClient;
 
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -305,6 +312,9 @@ struct ProxyContext {
   // Detects duplicate POST bodies from clients (keyed by SHA-256), keeps a
   // bounded report of the top duplicates; served on GET /debug/duplicates.
   std::unique_ptr<DuplicateDetector> m_duplicate_detector;
+  // Proxy-side POST response cache (off by default): serves repeated identical
+  // POST requests straight from a bounded TTL cache without hitting NATS.
+  std::unique_ptr<ResponseCache> m_response_cache;
   std::unique_ptr<InternalMemoryMetrics> m_internal_memory_metrics;
 };
 

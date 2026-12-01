@@ -2,6 +2,7 @@
 #include "app_context.hpp"
 #include "duplicate_detector.hpp"
 #include "dynamic_labeled_family.hpp"
+#include "response_cache.hpp"
 #include "logger.hpp"
 #include "metrics_manager.hpp"
 #include "nats_client.hpp"
@@ -192,4 +193,26 @@ void init_proxy_components(AppContext &app_ctx) {
                dup_options.m_ttl_ms, dup_options.m_duplicate_log_threshold,
                dup_options.m_per_client_max_entries,
                dup_options.m_per_client_ttl_ms);
+
+  // Proxy-side POST response cache (off by default). Bounded TTL cache keyed
+  // by method|path|sha256(body); identical repeated POST requests are served
+  // straight from the cache without hitting NATS/the worker.
+  ResponseCache::Options cache_options;
+  cache_options.m_enabled = app_ctx.m_config.m_proxy.m_response_cache_enabled;
+  cache_options.m_ttl_ms = app_ctx.m_config.m_proxy.m_response_cache_ttl_ms;
+  cache_options.m_max_entries =
+      app_ctx.m_config.m_proxy.m_response_cache_max_entries;
+  app_ctx.m_proxy.m_response_cache =
+      std::make_unique<ResponseCache>(
+          cache_options,
+          [evictions = &app_ctx.m_proxy.m_metrics->m_response_cache_evictions_total](
+              ResponseCache::EvictionReason reason, size_t count) {
+            evictions
+                ->Add({{"reason", ResponseCache::eviction_reason_name(reason)}})
+                .Increment(static_cast<double>(count));
+          });
+  Logger::info("Proxy POST response cache initialized: enabled={} ttl_ms={} "
+               "max_entries={}",
+               cache_options.m_enabled, cache_options.m_ttl_ms,
+               cache_options.m_max_entries);
 }

@@ -47,6 +47,11 @@ void RequestHandler::handle_get(const httplib::Request &req,
     return;
   }
 
+  if (req.path == "/debug/cache") {
+    handle_response_cache(res);
+    return;
+  }
+
   if (req.path.starts_with(db_gateway_routing::kDbGatewayPath)) {
     handle_db_gateway(req, res, "GET", "");
     return;

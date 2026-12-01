@@ -1998,6 +1998,32 @@ def create_proxy_dashboard() -> Dict:
     ))
     y += 8
 
+    # Proxy POST response cache (off by default). HIT vs MISS rate shows how
+    # many identical POSTs were served from the cache vs forwarded to backend;
+    # entries gauge shows the cache fill; evictions by reason (ttl/cap).
+    panels.append(create_timeseries_panel(
+        title="Прокси-кеш POST-ответов: HIT/MISS",
+        id=89,
+        x=0, y=y, w=24, h=8,
+        unit="reqps",
+        targets=[
+            {"expr": "rate(l2_proxy_response_cache_hits_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "HIT/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_proxy_response_cache_misses_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "MISS/с", "refId": "B"}  # noqa: E501
+        ]
+    ))
+    y += 8
+    panels.append(create_timeseries_panel(
+        title="Прокси-кеш POST-ответов: записи и вытеснения",
+        id=90,
+        x=0, y=y, w=24, h=8,
+        unit="1",
+        targets=[
+            {"expr": "l2_proxy_response_cache_entries{vm=~\"${vm:regex}\"}", "legendFormat": "Записей", "refId": "A"},  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_proxy_response_cache_evictions_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Вытеснения: {{reason}}", "refId": "B"}  # noqa: E501
+        ]
+    ))
+    y += 8
+
     # Row 1: Traffic
     panels.append(create_row_panel("Трафик", 1, y))
     y += 1

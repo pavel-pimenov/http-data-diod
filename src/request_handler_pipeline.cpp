@@ -187,6 +187,36 @@ void RequestHandler::process_request(const std::string &method,
                            inlet_span_id, nats_push_span_id);
   }
 
+  // Proxy-side POST response cache (off by default): check before pushing to
+  // the backend. Only POST requests are considered (GETs are cheap and may be
+  // non-idempotent); the cache must be enabled and hold the key.
+  const bool cache_enabled =
+      method == "POST" && m_ctx.m_config.m_proxy.m_response_cache_enabled &&
+      m_ctx.m_proxy.m_response_cache != nullptr;
+  if (cache_enabled) {
+    int cached_status = 0;
+    std::string cached_body, cached_content_type;
+    if (m_ctx.m_proxy.m_response_cache->get(
+            method, path, body, cached_status, cached_body,
+            cached_content_type)) {
+      m_ctx.m_proxy.m_metrics->m_response_cache_hits_total.Increment();
+      // Serve the cached response directly without a NATS round-trip.
+      res.status = cached_status;
+      if (!cached_content_type.empty()) {
+        res.set_content(cached_body, cached_content_type);
+      } else {
+        res.set_content(cached_body, "application/json");
+      }
+      const long long end_us = get_current_timestamp_us();
+      Logger::info("Proxy response cache HIT: request_id={} path={} status={} "
+                   "response_size={} bytes duration_ms={}",
+                   request_id, path, res.status, res.body.size(),
+                   (end_us - request_timing.start_us()) / TimeUtils::kUsPerMs);
+      return;
+    }
+    m_ctx.m_proxy.m_metrics->m_response_cache_misses_total.Increment();
+  }
+
   // Push to backend
   auto request_json =
       push_to_backend(std::move(request_data), request_id, trace_id,
@@ -218,6 +248,23 @@ void RequestHandler::process_request(const std::string &method,
 
   // Send response to client
   if (parse_result) {
+    // Store the successful (HTTP 200) response in the cache before sending, so
+    // a subsequent identical POST is served from the cache.
+    if (cache_enabled) {
+      const int resp_status = JsonUtils::safe_get_int(
+          *parse_result, NatsResponseContract::kStatus,
+          http_status::kInternalServerError);
+      const bool is_binary = get_body_bool(
+          *parse_result, NatsResponseContract::kBodyIsBinary);
+      const std::string content_type = get_body_string(
+          *parse_result, NatsResponseContract::kBodyContentType,
+          "application/json");
+      const auto &l2_response = get_body_response_ref(*parse_result);
+      if (!is_binary) {
+        m_ctx.m_proxy.m_response_cache->put(
+            method, path, body, resp_status, l2_response, content_type);
+      }
+    }
     send_response(res, *parse_result, request_id, trace_ctx, method, path,
                   request_timing.start_us());
   } else {

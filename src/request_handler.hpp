@@ -126,6 +126,7 @@ private:
   static void handle_stacktrace(httplib::Response &res);
   void handle_health_ready(httplib::Response &res);
   void handle_duplicates(httplib::Response &res) const;
+  void handle_response_cache(httplib::Response &res) const;
 
 public:
   explicit RequestHandler(AppContext &ctx, StatsLogger &stats_logger);
