@@ -141,4 +141,6 @@ JS-syntax, Perses 10/10, env-var 105/105, docker-context, message_counter
   `www/index.html`, `www/nginx/default.conf`, `src/.clang-*`,
   `src/.dockerignore`, два `.bat`). В этот раунд не правились — у `.bat`
   CRLF штатен для Windows, а конфиги nginx/nats сейчас работают. Требуют
-  отдельного решения.
+  отдельного решения. → **Устранено в round 280** (все, кроме
+  `docs/spider-report-example.md`, где `\r` — это данные внутри строк, а не
+  окончания).

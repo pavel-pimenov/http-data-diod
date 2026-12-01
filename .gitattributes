@@ -27,6 +27,17 @@ Dockerfile text eol=lf
 *.in text eol=lf
 *.rst text eol=lf
 LICENSE text eol=lf
+*.conf text eol=lf
+*.ini text eol=lf
+*.html text eol=lf
+*.bat text eol=lf
+.env.example text eol=lf
+.gitattributes text eol=lf
+.editorconfig text eol=lf
+.dockerignore text eol=lf
+.clang-format text eol=lf
+.clang-tidy text eol=lf
+.clang-tidy-ignore text eol=lf
 
 # Binary artifacts must never be treated as text.
 *.so binary
