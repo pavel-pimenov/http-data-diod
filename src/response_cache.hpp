@@ -1,16 +1,14 @@
 #ifndef RESPONSE_CACHE_HPP
 #define RESPONSE_CACHE_HPP
 
+#include "lru_ttl_cache.hpp"
 #include "nlohmann/json.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <list>
-#include <mutex>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 
 // Proxy-side bounded TTL cache for identical POST requests — the C++ analog
 // of nginx proxy_cache for POST.
@@ -83,40 +81,14 @@ private:
     std::string m_body;        // cached response body
     std::string m_content_type; // cached Content-Type
     int m_status = 200;
-    uint64_t m_stored_at_ms = 0; // steady-clock ms of storage (for TTL)
+    uint64_t m_expires_at_ms = 0; // steady-clock ms of expiry (for TTL)
   };
 
   // Computes the cache key for (method, path, body).
   static std::string make_key(std::string_view method, std::string_view path,
                               std::string_view body);
 
-  // Evicts the least-recently used entry (oldest in the LRU list) when the
-  // map is full, to honor m_max_entries.
-  void evict_lru_locked();
-  // Reports dropped entries to the sink (if any); count == 0 is not reported.
-  // Const so the TTL-eviction path inside `get` can report without breaking
-  // const-correctness (the sink itself is mutable).
-  void report_evictions(EvictionReason reason, size_t count) const;
-
-  Options m_options;
-  // Mutable: `get` is const but may evict (TTL) and must still notify the sink.
-  mutable EvictionSink m_eviction_sink;
-
-  struct State {
-    mutable std::mutex m_mutex;
-    // key -> (iterator into m_lru_list). m_lru_list holds the key + a back
-    // reference so the map value is stable across list re-links.
-    struct LruEntry {
-      std::string m_key;
-      uint64_t m_accessed_at_ms;
-    };
-    std::list<LruEntry> m_lru; // most-recently-used at back
-    std::unordered_map<std::string, std::pair<Entry, typename std::list<LruEntry>::iterator>>
-        m_entries;
-  };
-  // Mutable because `get` is const yet updates LRU position / evicts expired
-  // entries; all access is serialized by the (also mutable) mutex.
-  mutable State m_state;
+  LruTtlCache<std::string, Entry> m_cache;
 };
 
 #endif // RESPONSE_CACHE_HPP
