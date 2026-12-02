@@ -92,8 +92,10 @@ def build_body(args):
         return ('{"jsonrpc": "2.0", "method": "getgantdata", "id": 1, '
                 '"params": ' + json.dumps(GANT_FIXED_PARAMS) + '}')
     heat_no = random.randint(1, args.max_heat_no)
-    return ('{"jsonrpc": "2.0", "method": "GetHeatData", "id": 1, '
-            '"params": {"timestamp": 0, "p_heat_no": {}}}'.format(heat_no))
+    return json.dumps({
+        "jsonrpc": "2.0", "method": "GetHeatData", "id": 1,
+        "params": {"timestamp": 0, "p_heat_no": heat_no},
+    })
 
 
 def worker(args, idx):
