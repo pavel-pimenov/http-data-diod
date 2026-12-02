@@ -162,9 +162,15 @@ $PowerShell.AddScript('$Results = Invoke-Expression $Expression; $Results') | Ou
 $AsyncResult = $PowerShell.BeginInvoke()
 
 # Прогресс: опрашиваем счётчик завершённых запросов каждые 200 мс.
+# Получаем объект типа скомпилированного класса для вызова статических методов.
+$BenchType = [System.AppDomain]::CurrentDomain.GetAssemblies() |
+    ForEach-Object { $_.GetType($ClassName) } |
+    Where-Object { $_ -ne $null } |
+    Select-Object -First 1
+
 $LastPercent = -1
 while (-not $AsyncResult.IsCompleted) {
-    $Done = [long][$ClassName]::GetCompleted()
+    $Done = [long]$BenchType.GetMethod("GetCompleted").Invoke($null, $null)
     $Percent = [int](($Done / $TotalRequests) * 100)
     if ($Percent -ne $LastPercent) {
         $LastPercent = $Percent
@@ -187,7 +193,7 @@ $Stopwatch.Stop()
 $TotalTimeSec = $Stopwatch.Elapsed.TotalSeconds
 
 # Статистика кеша (HIT/MISS/EXPIRED) из статических счётчиков C#-класса
-$CacheStats = [$ClassName]::GetCacheStats()
+$CacheStats = $BenchType.GetMethod("GetCacheStats").Invoke($null, $null)
 $CacheHits = [long]$CacheStats[0]
 $CacheMisses = [long]$CacheStats[1]
 $CacheExpired = [long]$CacheStats[2]
