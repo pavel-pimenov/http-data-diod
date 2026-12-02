@@ -5,10 +5,10 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 # =================================================================
 
 # ================= НАСТРОЙКИ СКРИПТА =================
-$URL = "https://odskc2.nlmk/DataHubRobots/DataHubSrv"
+$URL = "http://nl-sp-p3pg-ad1.ao.nlmk:28443/GantPool/GetGantDescr"
 $TotalRequests = 10000
 $MaxConcurrency = 100
-$TimeoutSeconds = 1      
+$TimeoutSeconds = 10
 
 # Настройки Basic Auth
 $Username = "login1"
@@ -49,6 +49,12 @@ public class $ClientName : WebClient
 
 public class $ClassName 
 {
+    // Прогресс-данные: сколько запросов завершилось (для вывода прогресса).
+    private static long _completed;
+    private static long _cacheHits;
+    private static long _cacheMisses;
+    private static long _cacheExpired;
+
     public static string[] Run(string url, string username, string password, int totalRequests, int maxConcurrency, int timeoutSec, int maxHeatNo) 
     {
         ServicePointManager.ServerCertificateValidationCallback = (sender, cert, chain, sslPolicyErrors) => true;
@@ -57,6 +63,11 @@ public class $ClassName
         // Предварительно генерируем строку Basic-авторизации
         string authInfo = username + ":" + password;
         string authHeaderValue = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(authInfo));
+
+        _completed = 0;
+        _cacheHits = 0;
+        _cacheMisses = 0;
+        _cacheExpired = 0;
 
         var results = new ConcurrentBag<string>();
         var semaphore = new SemaphoreSlim(maxConcurrency, maxConcurrency);
@@ -82,12 +93,14 @@ public class $ClassName
 
                     try {
                         string response = client.UploadString(url, "POST", dynamicBody);
-                        results.Add("200 OK"); 
+                        results.Add("200 OK");
+                        TrackCacheStatus(client.ResponseHeaders["X-Cache-Status"]);
                     }
                     catch (WebException ex) {
                         HttpWebResponse response = ex.Response as HttpWebResponse;
                         if (response != null) {
                             results.Add("HTTP " + (int)response.StatusCode + " (" + response.StatusDescription + ")");
+                            TrackCacheStatus(response.Headers["X-Cache-Status"]);
                         } else {
                             results.Add("Ошибка сети: " + ex.Message);
                         }
@@ -96,6 +109,7 @@ public class $ClassName
                         results.Add("Критическая ошибка: " + ex.Message);
                     }
                     finally {
+                        Interlocked.Increment(ref _completed);
                         semaphore.Release();
                     }
                 }
@@ -105,6 +119,21 @@ public class $ClassName
         Task.WaitAll(tasks);
         return results.ToArray();
     }
+
+    private static void TrackCacheStatus(string status)
+    {
+        if (string.IsNullOrEmpty(status)) { return; }
+        if (status.StartsWith("HIT", StringComparison.OrdinalIgnoreCase)) { Interlocked.Increment(ref _cacheHits); }
+        else if (status.StartsWith("EXPIRED", StringComparison.OrdinalIgnoreCase)) { Interlocked.Increment(ref _cacheExpired); }
+        else { Interlocked.Increment(ref _cacheMisses); }
+    }
+
+    public static long[] GetCacheStats()
+    {
+        return new long[] { _cacheHits, _cacheMisses, _cacheExpired, _completed };
+    }
+
+    public static long GetCompleted() { return _completed; }
 }
 "@
 
@@ -114,13 +143,54 @@ Add-Type -TypeDefinition $CSharpCode -ErrorAction Stop
 # Запуск таймера
 $Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
-# Вызываем метод с передачей параметров авторизации через Invoke-Expression
-$Expression = "[$ClassName]::Run(`$URL, `$Username, `$Password, `$TotalRequests, `$MaxConcurrency, `$TimeoutSeconds, `$MaxHeatNo)"
-$Results = Invoke-Expression $Expression
+# Запускаем бенчмарк в фоновом runspace, чтобы в основном потоке показывать прогресс.
+$Runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+$Runspace.Open()
+$Runspace.SessionStateProxy.SetVariable("ClassName", $ClassName)
+$Runspace.SessionStateProxy.SetVariable("URL", $URL)
+$Runspace.SessionStateProxy.SetVariable("Username", $Username)
+$Runspace.SessionStateProxy.SetVariable("Password", $Password)
+$Runspace.SessionStateProxy.SetVariable("TotalRequests", $TotalRequests)
+$Runspace.SessionStateProxy.SetVariable("MaxConcurrency", $MaxConcurrency)
+$Runspace.SessionStateProxy.SetVariable("TimeoutSeconds", $TimeoutSeconds)
+$Runspace.SessionStateProxy.SetVariable("MaxHeatNo", $MaxHeatNo)
+$Runspace.SessionStateProxy.SetVariable("Expression", "[$ClassName]::Run(`$URL, `$Username, `$Password, `$TotalRequests, `$MaxConcurrency, `$TimeoutSeconds, `$MaxHeatNo)")
+
+$PowerShell = [System.Management.Automation.PowerShell]::Create()
+$PowerShell.Runspace = $Runspace
+$PowerShell.AddScript('$Results = Invoke-Expression $Expression; $Results') | Out-Null
+$AsyncResult = $PowerShell.BeginInvoke()
+
+# Прогресс: опрашиваем счётчик завершённых запросов каждые 200 мс.
+$LastPercent = -1
+while (-not $AsyncResult.IsCompleted) {
+    $Done = [long][$ClassName]::GetCompleted()
+    $Percent = [int](($Done / $TotalRequests) * 100)
+    if ($Percent -ne $LastPercent) {
+        $LastPercent = $Percent
+        $DoneDisplay = [math]::Min($Done, $TotalRequests)
+        Write-Host ("Прогресс: {0}/{1} ({2}%)" -f $DoneDisplay, $TotalRequests, $Percent) -ForegroundColor DarkGray -NoNewline
+        Write-Host "  " -NoNewline
+        Write-Host (("=" * [int]($Percent / 2)) + ">") -ForegroundColor Cyan -NoNewline
+        Write-Host ""
+    }
+    Start-Sleep -Milliseconds 200
+}
+
+# Забираем результат и завершаем runspace
+$Results = $PowerShell.EndInvoke($AsyncResult)
+$PowerShell.Dispose()
+$Runspace.Close()
 
 # Остановка таймера
 $Stopwatch.Stop()
 $TotalTimeSec = $Stopwatch.Elapsed.TotalSeconds
+
+# Статистика кеша (HIT/MISS/EXPIRED) из статических счётчиков C#-класса
+$CacheStats = [$ClassName]::GetCacheStats()
+$CacheHits = [long]$CacheStats[0]
+$CacheMisses = [long]$CacheStats[1]
+$CacheExpired = [long]$CacheStats[2]
 
 # Группируем текстовые результаты
 $GroupedResults = $Results | Group-Object | ForEach-Object { [PSCustomObject]@{ Status = $_.Name; Count = $_.Count } }
@@ -151,6 +221,20 @@ foreach ($group in ($GroupedResults | Sort-Object Count -Descending)) {
 if (-not $HasErrors) {
     Write-Host "Ошибки            : " -NoNewline; Write-Host "0 из $TotalRequests" -ForegroundColor Green
 }
+
+# Статистика кеша POST-запросов (на основе заголовка X-Cache-Status)
+$CacheTotal = $CacheHits + $CacheMisses + $CacheExpired
+Write-Host "---------- КЕШ POST-ЗАПРОСОВ (X-Cache-Status) ----------" -ForegroundColor Cyan
+Write-Host "Попаданий (HIT)  : " -NoNewline; Write-Host "$CacheHits" -ForegroundColor Green
+Write-Host "Промахов (MISS)  : " -NoNewline; Write-Host "$CacheMisses" -ForegroundColor Yellow
+Write-Host "Истёкших (EXPIRED): " -NoNewline; Write-Host "$CacheExpired" -ForegroundColor Gray
+if ($CacheTotal -gt 0) {
+    $CacheHitRate = ($CacheHits / $CacheTotal) * 100
+    Write-Host "Процент попаданий: " -NoNewline; Write-Host ([string]::Format("{0:N2}%", $CacheHitRate)) -ForegroundColor Green
+} else {
+    Write-Host "Процент попаданий: " -NoNewline; Write-Host "нет данных (заголовок X-Cache-Status не получен)" -ForegroundColor Red
+}
+Write-Host "-------------------------------------------------------" -ForegroundColor Cyan
 
 Write-Host "Процент успеха    : " -NoNewline; Write-Host ([string]::Format("{0:N2}%", $SuccessRate)) -ForegroundColor Yellow
 Write-Host "Запросов в секунду: " -NoNewline; Write-Host ([string]::Format("{0:N2} RPS", $RPS)) -ForegroundColor Cyan
