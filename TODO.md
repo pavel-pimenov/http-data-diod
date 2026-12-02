@@ -61,7 +61,7 @@ in-flight счётчика), убрал дублирование в `DbQueryHand
 
 ## Правило портов (29*=данные, 19*=метрики)
 
-- `29xxx` — рабочие/данные порты: `29001` (l2-server), `29002` (l2-proxy), `29003` (nginx)
+- `29xxx` — рабочие/данные порты: `29001` (l2-server), `29002` (l2-proxy), `28443` (nginx)
 - `19xxx` — метрики: `19090` (l2-proxy metrics), `19091` (l2-worker metrics), `19092` (l2-server metrics), `19093` (l2-worker health)
 - Отразить правило в README (раздел портов) и network-architecture.md.
 

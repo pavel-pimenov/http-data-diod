@@ -15,7 +15,7 @@ import os
 
 CONTAINER = "l2-proxy"
 CRASH_DUMPS_DIR = "./crash-dumps"
-PROXY_URL = "http://localhost:29003"
+PROXY_URL = "http://localhost:28443"
 TIMEOUT = 30
 
 

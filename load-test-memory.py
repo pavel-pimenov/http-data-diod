@@ -8,7 +8,7 @@ growth patterns that indicate potential leaks.
 
 Usage:
     python3 load-test-memory.py --duration 3600 --concurrent 20
-    python3 load-test-memory.py --duration 3600 --concurrent 50 --url http://localhost:29003
+    python3 load-test-memory.py --duration 3600 --concurrent 50 --url http://localhost:28443
 
 Requirements:
     pip install aiohttp psutil
@@ -384,8 +384,8 @@ def print_report(stats: LoadTestStats, container_names: List[str]):
 
 async def main():
     parser = argparse.ArgumentParser(description="Load test with memory monitoring")
-    parser.add_argument("--url", default="http://localhost:29003",
-                        help="Target URL (default: http://localhost:29003)")
+    parser.add_argument("--url", default="http://localhost:28443",
+                        help="Target URL (default: http://localhost:28443)")
     parser.add_argument("--duration", type=int, default=3600,
                         help="Test duration in seconds (default: 3600 = 1 hour)")
     parser.add_argument("--concurrent", type=int, default=20,

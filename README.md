@@ -922,7 +922,7 @@ Rate limiter (прокси, режим `MODE=proxy`):
 
 | Сервис | URL | Порт |
 |---|---|---|
-| `l2-proxy` | `http://localhost:29002/stats` (или через nginx `:29003/stats`) | 29002 (внутри сети — 8888) |
+| `l2-proxy` | `http://localhost:29002/stats` (или через nginx `:28443/stats`) | 29002 (внутри сети — 8888) |
 | `l2-worker` | `http://localhost:19093/stats` | 19093 |
 
 Особенности:
@@ -1131,7 +1131,7 @@ VM_NAME=my-node ./rebuild-and-run.sh        # переопределение н�
 
 ## Нагрузочное тестирование (baseline)
 
-Baseline зафиксирован 2026-08-06 на этом стеке через `python3 scripts/comprehensive-performance-test.py` (URL — через nginx, `http://localhost:29003`, запросы с payload метрик), переопределён 2026-09-08 после добавления tracing/Sentry-интеграции:
+Baseline зафиксирован 2026-08-06 на этом стеке через `python3 scripts/comprehensive-performance-test.py` (URL — через nginx, `http://localhost:28443`, запросы с payload метрик), переопределён 2026-09-08 после добавления tracing/Sentry-интеграции:
 
 | Сценарий | Итерации × concurrency | RPS | p50 | p95 | p99 | Avg latency |
 |---|---|---|---|---|---|---|

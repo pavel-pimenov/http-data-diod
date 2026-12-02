@@ -649,7 +649,7 @@ services:
     image: ${REGISTRY:-}nginx:1.30.8-alpine
     restart: unless-stopped
     ports:
-      - "29003:80"
+      - "28443:80"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -1002,7 +1002,7 @@ services:
     volumes:
       - ./heat-output:/work/heat-output
     environment:
-      - HEAT_SCRAPE_URL=${HEAT_SCRAPE_URL:-http://nl-sp-p3pg-ad1.ao.nlmk:29003/DataHubRobots/DataHubSrv}
+      - HEAT_SCRAPE_URL=${HEAT_SCRAPE_URL:-http://nl-sp-p3pg-ad1.ao.nlmk:28443/DataHubRobots/DataHubSrv}
       - HEAT_SCRAPE_USER=${HEAT_SCRAPE_USER:-}
       - HEAT_SCRAPE_PASSWORD=${HEAT_SCRAPE_PASSWORD:-}
       - HEAT_SCRAPE_CLIENT_ID=${HEAT_SCRAPE_CLIENT_ID:-}

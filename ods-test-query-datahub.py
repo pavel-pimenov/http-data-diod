@@ -16,8 +16,8 @@ except ImportError:
 
 
 # nl-sp-p3pg-ad1
-# URL = "http://localhost:29003/DataHubRobots/DataHubSrv"
-URL = "http://nl-sp-p3pg-ad1.ao.nlmk:29003/DataHubRobots/DataHubSrv"
+# URL = "http://localhost:28443/DataHubRobots/DataHubSrv"
+URL = "http://nl-sp-p3pg-ad1.ao.nlmk:28443/DataHubRobots/DataHubSrv"
 AUTH_BASIC = "Basic " + base64.b64encode("login1:pass1".encode("utf-8")).decode("ascii")
 HEADERS = {
     "Content-Type": "application/json",
@@ -92,7 +92,7 @@ def main():
         # "https://k1l25app.ao.nlmk/ords/ods1/r/102/files/static/v25Y/favicon.ico"
         # "https://k1l25app.ao.nlmk/i/app_ui/font/apex-5-icon-font.woff2"
         if 1 == 0:  # временно отклчил - не работает.
-            url_ods = "http://nl-sp-p3pg-ad1.ao.nlmk:29003/ords/ods1/r/102/files/static/v25Y/favicon.ico"  # noqa: E501
+            url_ods = "http://nl-sp-p3pg-ad1.ao.nlmk:28443/ords/ods1/r/102/files/static/v25Y/favicon.ico"  # noqa: E501
             print_text("\n=== ODS запрос ({}) ===".format(url_ods))
             try:
                 print_text("http query: url = {}".format(url_ods))
@@ -137,7 +137,7 @@ def main():
             print_text("Could not decode JSON: {}".format(e))
 
         # --- Добавляем два запроса к GantPool/GetGantDescr ---
-        url1 = "http://nl-sp-p3pg-ad1.ao.nlmk:29003/GantPool/GetGantDescr"
+        url1 = "http://nl-sp-p3pg-ad1.ao.nlmk:28443/GantPool/GetGantDescr"
         # url2 = "https://odskc2.nlmk/GantPool/GetGantDescr"
 
         # curl -k --request POST -H 'Content-Type: application/json' --data-raw '{"jsonrpc":"2.0","method":"getgantdata","params":{"ganttype":1,"start_time":1740000000000,"end_time":1740072000000,"my_generation":0,"data_source":"current","snapshot_id":0,"app_session":"10652747179681","app_id":"106","app_page_id":"86"},"id":1}' -v 'https://odskc2.nlmk:8181/GantPool/GetGantDescr'  # noqa: E501

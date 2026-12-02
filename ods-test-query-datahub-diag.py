@@ -15,7 +15,7 @@ def log(message):
 
 
 def main():
-    url = "http://nl-sp-p3pg-ad1.ao.nlmk:29003/DataHubRobots/DataHubSrv"
+    url = "http://nl-sp-p3pg-ad1.ao.nlmk:28443/DataHubRobots/DataHubSrv"
     timeout_sec = 10
 
     query = {

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 l2-heat-scraper: перебирает плавки (heat_no) от заданного номера ВНИЗ на N штук,
-шлёт запрос GetHeatData через прокси-цепочку l2 (nginx:29003 -> l2-proxy -> worker ->
+шлёт запрос GetHeatData через прокси-цепочку l2 (nginx:28443 -> l2-proxy -> worker ->
 внешний ODS DataHub) и сохраняет ответ каждой плавки в отдельный JSON-файл.
 
 Формат запроса (JSON-RPC 2.0):
@@ -12,7 +12,7 @@ l2-heat-scraper: перебирает плавки (heat_no) от заданно
 
 Конфигурация:
   HEAT_SCRAPE_URL        — base URL прокси
-                          (default http://nl-sp-p3pg-ad1.ao.nlmk:29003/DataHubRobots/DataHubSrv)
+                          (default http://nl-sp-p3pg-ad1.ao.nlmk:28443/DataHubRobots/DataHubSrv)
   HEAT_SCRAPE_USER       — Basic-пользователь (default из env, напр. login1)
   HEAT_SCRAPE_PASSWORD   — Basic-пароль
   HEAT_SCRAPE_CLIENT_ID  — X-DataHub-Client-Id
@@ -127,7 +127,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Перебор плавок GetHeatData через прокси l2 и сохранение JSON")
     parser.add_argument("--url", default=env("HEAT_SCRAPE_URL",
-        "http://nl-sp-p3pg-ad1.ao.nlmk:29003/DataHubRobots/DataHubSrv"))
+        "http://nl-sp-p3pg-ad1.ao.nlmk:28443/DataHubRobots/DataHubSrv"))
     parser.add_argument("--start", type=int, default=int(env("HEAT_SCRAPE_START", "23143")))
     parser.add_argument("--count", type=int, default=int(env("HEAT_SCRAPE_COUNT", "100")))
     parser.add_argument("--output-dir", default=env("HEAT_SCRAPE_OUTPUT_DIR", "./heat-output"))

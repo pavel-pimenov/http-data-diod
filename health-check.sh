@@ -238,7 +238,7 @@ run_health_checks() {
 
 
     # Check Nginx
-    if ! check_health "nginx" "29003" "/nginx-health"; then
+    if ! check_health "nginx" "28443" "/nginx-health"; then
         unhealthy_services+=("nginx")
         exit_code=1
     fi

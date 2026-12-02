@@ -8,11 +8,11 @@
 #   ./rebuild-and-run.sh                     # сначала собрать образы (l2-proxy/l2-worker/l2-server)
 #   docker compose -f docker-compose.cache-test.yml up -d
 #   python3 tests/test_datahub_benchmark_k2_dynamic_heat_number_with_auth.py \
-#     --url http://localhost:28443/DataHubRobots/DataHubSrv --total 1000 --concurrency 100
+#     --url http://localhost:28444/DataHubRobots/DataHubSrv --total 1000 --concurrency 100
 #
 # Остановка: docker compose -f docker-compose.cache-test.yml down
 #
-# Отдельный nginx-порт 28443, чтобы не конфликтовать со штатным nginx (29003)
+# Отдельный nginx-порт 28444, чтобы не конфликтовать со штатным nginx (28443)
 # и не трогать старые тесты.
 
 services:
@@ -190,7 +190,7 @@ services:
     image: nginx:1.30.8-alpine
     restart: unless-stopped
     ports:
-      - "28443:80"
+      - "28444:80"
     volumes:
       - ./nginx-cache-test.conf:/etc/nginx/nginx.conf:ro
     depends_on:

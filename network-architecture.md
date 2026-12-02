@@ -20,7 +20,7 @@ flowchart TD
     postgres[postgres 17]
     oracle[oracle-xe 21c]
 
-    user -- "HTTP 29003→80" --> nginx
+    user -- "HTTP 28443→80" --> nginx
     nginx -- "HTTP" --> proxy
     proxy -- "HTTP" --> server
     worker -- "HTTP" --> server
@@ -85,7 +85,7 @@ flowchart LR
     end
 
     %% Связи между сегментами
-    user -- "HTTP 29003→80" --> nginx
+    user -- "HTTP 28443→80" --> nginx
     nginx -- "HTTP" --> proxy
     proxy -- "HTTP" --> server
     worker -- "HTTPS 8181" --> datahub
@@ -109,7 +109,7 @@ flowchart LR
 
 | Клиент/Источник      | Куда (Получатель)                  | Потокол | Внешний порт | Внутренний порт | URL/Endpoint                                | Описание/Назначение                  |
 |----------------------|-------------------------------------|----------|--------------|-----------------|---------------------------------------------|---------------------------------------|
-| Пользователь/тест    | nginx (nginx контейнер)             | HTTP     | 29003         | 80              | http://localhost:29003/                      | Точка входа, все входящие запросы     |
+| Пользователь/тест    | nginx (nginx контейнер)             | HTTP     | 28443         | 80              | http://localhost:28443/                      | Точка входа, все входящие запросы     |
 | nginx                | l2-proxy                    | HTTP     | -            | 8888            | /, /DataHub/DataHubSrv, /GantPool/GetGantDescr | proxy_pass, вся маршрутизация         |
 | l2-proxy             | l2-server                           | HTTP     | -            | 8088            | ENV: `L2_SERVER_HOST`, `L2_SERVER_PORT`        | Основной upstream proxy для L2-логики |
 | l2-proxy     | nats-server                         | TCP/NATS | -            | 4222            | ENV: NATS_HOST, NATS_PORT                   | Передача запросов в messaging-слой    |
