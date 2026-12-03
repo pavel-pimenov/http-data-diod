@@ -250,6 +250,12 @@ void RequestHandler::process_request(const std::string &method,
       poll_for_response(request_id, request_json, trace_ctx);
 
   if (response_data_str.empty()) {
+    const long long end_us = get_current_timestamp_us();
+    Logger::warn("Proxy request stalled: request_id={} method={} path={} "
+                 "duration_ms={} — timed out waiting for the NATS backend "
+                 "response (worker not answering / worker overloaded)",
+                 request_id, method, path,
+                 (end_us - request_timing.start_us()) / TimeUtils::kUsPerMs);
     fail_backend_request(
         res, method, path, http_status::kGatewayTimeout,
         "Timeout waiting for response", "empty_response",

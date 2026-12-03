@@ -212,7 +212,7 @@ def create_nats_dashboard() -> Dict:
     y = 0
 
     # gnatsd_* метрики от nats-exporter несут label server_id; app-метрики
-    # (l2_proxy_nats_*) — нет. В обоих случаях фильтруем по label vm, как
+    # (l2_proxy_nats_*) — нет. В обоих случаях фильтруем по label host, как
     # и в остальных дашбордах.
     ts_custom = {"lineWidth": 2, "fillOpacity": 10, "gradientMode": "none"}
     green_only = {"mode": "absolute", "steps": [{"color": "green", "value": None}]}
@@ -236,7 +236,7 @@ def create_nats_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": 'gnatsd_varz_connections{server_id=~".+", vm=~"${vm:regex}"}', "refId": "A"}
+            {"expr": 'gnatsd_varz_connections{server_id=~".+", host=~"${vm:regex}"}', "refId": "A"}
         ]
     ))
 
@@ -255,7 +255,7 @@ def create_nats_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": 'gnatsd_subsz_num_subscriptions{server_id=~".+", vm=~"${vm:regex}"}', "refId": "A"}  # noqa: E501
+            {"expr": 'gnatsd_subsz_num_subscriptions{server_id=~".+", host=~"${vm:regex}"}', "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -267,7 +267,7 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         thresholds=green_only,
         targets=[
-            {"expr": 'gnatsd_subsz_total{server_id=~".+", vm=~"${vm:regex}"}', "refId": "A"}
+            {"expr": 'gnatsd_subsz_total{server_id=~".+", host=~"${vm:regex}"}', "refId": "A"}
         ]
     ))
 
@@ -279,7 +279,7 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         thresholds=green_only,
         targets=[
-            {"expr": 'gnatsd_varz_cores{server_id=~".+", vm=~"${vm:regex}"}', "refId": "A"}
+            {"expr": 'gnatsd_varz_cores{server_id=~".+", host=~"${vm:regex}"}', "refId": "A"}
         ]
     ))
     y += 4
@@ -296,7 +296,7 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         custom=ts_custom,
         targets=[
-            {"expr": 'gnatsd_varz_connections{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Подключения", "refId": "A"}  # noqa: E501
+            {"expr": 'gnatsd_varz_connections{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Подключения", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -308,7 +308,7 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         custom=ts_custom,
         targets=[
-            {"expr": 'gnatsd_connz_limit{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Макс. подключения", "refId": "A"}  # noqa: E501
+            {"expr": 'gnatsd_connz_limit{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Макс. подключения", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -325,8 +325,8 @@ def create_nats_dashboard() -> Dict:
         unit="bytes",
         custom=ts_custom,
         targets=[
-            {"expr": 'gnatsd_connz_in_bytes{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Вх", "refId": "A"},  # noqa: E501
-            {"expr": 'gnatsd_connz_out_bytes{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Исх", "refId": "B"}  # noqa: E501
+            {"expr": 'gnatsd_connz_in_bytes{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Вх", "refId": "A"},  # noqa: E501
+            {"expr": 'gnatsd_connz_out_bytes{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Исх", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -338,8 +338,8 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         custom=ts_custom,
         targets=[
-            {"expr": 'gnatsd_connz_in_msgs{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Вх", "refId": "A"},  # noqa: E501
-            {"expr": 'gnatsd_connz_out_msgs{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Исх", "refId": "B"}  # noqa: E501
+            {"expr": 'gnatsd_connz_in_msgs{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Вх", "refId": "A"},  # noqa: E501
+            {"expr": 'gnatsd_connz_out_msgs{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Исх", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -356,8 +356,8 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         custom=ts_custom,
         targets=[
-            {"expr": 'gnatsd_subsz_num_subscriptions{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Активные", "refId": "A"},  # noqa: E501
-            {"expr": 'gnatsd_subsz_total{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Всего", "refId": "B"}  # noqa: E501
+            {"expr": 'gnatsd_subsz_num_subscriptions{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Активные", "refId": "A"},  # noqa: E501
+            {"expr": 'gnatsd_subsz_total{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Всего", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -369,8 +369,8 @@ def create_nats_dashboard() -> Dict:
         unit="short",
         custom=ts_custom,
         targets=[
-            {"expr": 'gnatsd_subsz_num_cache{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Размер кэша", "refId": "A"},  # noqa: E501
-            {"expr": 'gnatsd_subsz_cache_hit_rate{server_id=~".+", vm=~"${vm:regex}"}', "legendFormat": "Доля попаданий", "refId": "B"}  # noqa: E501
+            {"expr": 'gnatsd_subsz_num_cache{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Размер кэша", "refId": "A"},  # noqa: E501
+            {"expr": 'gnatsd_subsz_cache_hit_rate{server_id=~".+", host=~"${vm:regex}"}', "legendFormat": "Доля попаданий", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -387,7 +387,7 @@ def create_nats_dashboard() -> Dict:
         unit="reqps",
         thresholds=green_only,
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_requests_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "запросов/с", "refId": "A"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_requests_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "запросов/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -406,7 +406,7 @@ def create_nats_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_errors_total{vm=~"${vm:regex}"}[5m])) / sum(rate(l2_proxy_nats_requests_total{vm=~"${vm:regex}"}[5m]))', "legendFormat": "Ошибок %", "refId": "A"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_errors_total{host=~"${vm:regex}"}[5m])) / sum(rate(l2_proxy_nats_requests_total{host=~"${vm:regex}"}[5m]))', "legendFormat": "Ошибок %", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -418,7 +418,7 @@ def create_nats_dashboard() -> Dict:
         unit="cps",
         thresholds=green_only,
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_connection_creates_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "созданий/с", "refId": "A"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_connection_creates_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "созданий/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 4
@@ -431,9 +431,9 @@ def create_nats_dashboard() -> Dict:
         unit="s",
         custom=ts_custom,
         targets=[
-            {"expr": 'histogram_quantile(0.50, sum(rate(l2_proxy_nats_request_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_nats_request_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_request_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": 'histogram_quantile(0.50, sum(rate(l2_proxy_nats_request_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_nats_request_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_request_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -446,8 +446,8 @@ def create_nats_dashboard() -> Dict:
         unit="reqps",
         custom=ts_custom,
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_requests_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "Запросы/с", "refId": "A"},  # noqa: E501
-            {"expr": 'sum(rate(l2_proxy_nats_errors_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "Ошибки/с", "refId": "B"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_requests_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "Запросы/с", "refId": "A"},  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_errors_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "Ошибки/с", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -460,8 +460,8 @@ def create_nats_dashboard() -> Dict:
         unit="cps",
         custom=ts_custom,
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_connection_creates_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "Создания/с", "refId": "A"},  # noqa: E501
-            {"expr": 'sum(rate(l2_proxy_nats_connection_errors_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "Ошибки/с", "refId": "B"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_connection_creates_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "Создания/с", "refId": "A"},  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_connection_errors_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "Ошибки/с", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -510,19 +510,19 @@ def create_tracing_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_tracing_spans_sent_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено спанов/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_tracing_spans_failed_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки спанов/с", "refId": "B"},  # noqa: E501
+            {"expr": "rate(l2_tracing_spans_sent_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено спанов/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_tracing_spans_failed_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки спанов/с", "refId": "B"},  # noqa: E501
             # Потерянные спаны по причине: очередь переполнена / брейкер сбросил
             # партию / экспортёр не отвечает / не успели на финальном сбросе.
-            {"expr": "sum by (reason) (rate(l2_tracing_spans_dropped_total{vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{reason}}", "refId": "C"},  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_tracing_spans_dropped_total{host=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{reason}}", "refId": "C"},  # noqa: E501
             # Стоимость рендера экспозиции: растёт с кардинальностью метрик.
-            {"expr": "histogram_quantile(0.95, sum by (le) (rate(l2_common_metrics_render_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m])))", "legendFormat": "Рендер P95", "refId": "E"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, sum by (le) (rate(l2_common_metrics_render_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m])))", "legendFormat": "Рендер P95", "refId": "E"},  # noqa: E501
             # Стоимость рендера страницы /stats: страница пересобирается на
             # каждый запрос, её цена растёт с числом семейств и историей.
-            {"expr": "histogram_quantile(0.95, sum by (le) (rate(l2_common_stats_page_render_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m])))", "legendFormat": "Рендер /stats P95", "refId": "F"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, sum by (le) (rate(l2_common_stats_page_render_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m])))", "legendFormat": "Рендер /stats P95", "refId": "F"},  # noqa: E501
             # Клиентские traceparent, которые не удалось разобрать: битый клиент
             # или шум, похожий на трассировку.
-            {"expr": "rate(l2_tracing_traceparent_invalid_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Битых traceparent/с", "refId": "D"}  # noqa: E501
+            {"expr": "rate(l2_tracing_traceparent_invalid_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Битых traceparent/с", "refId": "D"}  # noqa: E501
         ]
     ))
 
@@ -541,7 +541,7 @@ def create_tracing_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_tracing_queue_size{vm=~\"${vm:regex}\"}", "legendFormat": "Размер очереди", "refId": "A"}  # noqa: E501
+            {"expr": "l2_tracing_queue_size{host=~\"${vm:regex}\"}", "legendFormat": "Размер очереди", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -561,7 +561,7 @@ def create_tracing_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_tracing_spans_failed_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки спанов/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_tracing_spans_failed_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки спанов/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -572,7 +572,7 @@ def create_tracing_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "l2_tracing_last_send_duration_seconds{vm=~\"${vm:regex}\"}", "legendFormat": "Длительность последней отправки", "refId": "A"}  # noqa: E501
+            {"expr": "l2_tracing_last_send_duration_seconds{host=~\"${vm:regex}\"}", "legendFormat": "Длительность последней отправки", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -588,9 +588,9 @@ def create_tracing_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_tracing_send_latency_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка отправки p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_tracing_send_latency_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка отправки p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_tracing_send_latency_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка отправки p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_tracing_send_latency_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка отправки p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_tracing_send_latency_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка отправки p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_tracing_send_latency_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка отправки p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -601,9 +601,9 @@ def create_tracing_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_tracing_queue_time_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Время в очереди p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_tracing_queue_time_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Время в очереди p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_tracing_queue_time_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Время в очереди p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_tracing_queue_time_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Время в очереди p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_tracing_queue_time_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Время в очереди p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_tracing_queue_time_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Время в очереди p99", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -626,8 +626,8 @@ def create_tracing_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_tracing_sentry_transactions_sent_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_tracing_sentry_transactions_failed_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "B"}  # noqa: E501
+            {"expr": "rate(l2_tracing_sentry_transactions_sent_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_tracing_sentry_transactions_failed_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -646,7 +646,7 @@ def create_tracing_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_tracing_sentry_transactions_failed_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_tracing_sentry_transactions_failed_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -682,10 +682,10 @@ def create_sentry_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": 'rate(l2_worker_sentry_events_sent_total{vm=~"${vm:regex}"}[1m])', "legendFormat": "Отправлено/с", "refId": "A"},  # noqa: E501
-            {"expr": 'rate(l2_worker_sentry_events_failed_total{vm=~"${vm:regex}"}[1m])', "legendFormat": "Ошибки/с", "refId": "B"},  # noqa: E501
+            {"expr": 'rate(l2_worker_sentry_events_sent_total{host=~"${vm:regex}"}[1m])', "legendFormat": "Отправлено/с", "refId": "A"},  # noqa: E501
+            {"expr": 'rate(l2_worker_sentry_events_failed_total{host=~"${vm:regex}"}[1m])', "legendFormat": "Ошибки/с", "refId": "B"},  # noqa: E501
             # Потерянные до попытки доставки (переполненная очередь).
-            {"expr": 'sum by (reason) (rate(l2_worker_sentry_events_dropped_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "{{reason}}", "refId": "C"}  # noqa: E501
+            {"expr": 'sum by (reason) (rate(l2_worker_sentry_events_dropped_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "{{reason}}", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -704,7 +704,7 @@ def create_sentry_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_worker_sentry_queue_size{vm=~\"${vm:regex}\"}", "legendFormat": "Размер очереди", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_sentry_queue_size{host=~\"${vm:regex}\"}", "legendFormat": "Размер очереди", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -728,7 +728,7 @@ def create_sentry_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": 'rate(l2_worker_sentry_events_failed_total{vm=~"${vm:regex}"}[1m])', "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
+            {"expr": 'rate(l2_worker_sentry_events_failed_total{host=~"${vm:regex}"}[1m])', "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -865,24 +865,24 @@ def create_dashboard_base(title: str, uid: str, tags: List[str]) -> Dict:
                 "list": [
                     {
                         "name": "vm",
-                        "label": "Виртуальная машина",
-                        "description": "Имя узла, на котором развёрнут стек. Label 'vm' добавляет vmagent при скрейпе из env VM_NAME (по умолчанию — hostname узла, см. rebuild-and-run.sh). На всех досках метрики показываются только одной ВМ.",  # noqa: E501
+                        "label": "Сервер",
+                        "description": "Имя узла, на котором развёрнут стек. Метрики несут label 'host' (имя хоста/контейнера, добавляется при скрейпе); фильтр дашбордов host=~\"${vm:regex}\" выбирает метрики одного или нескольких серверов. Multi + includeAll покрывают мультисерверный контур.",  # noqa: E501
                         "type": "query",
                         "datasource": {
                             "type": "prometheus",
                             "uid": PROMETHEUS_UID
                         },
-                        "definition": "up",
-                        "refresh": 2,
-                        "regex": ".*vm=\"([^\"]+)\".*",
+                        "definition": "label_values(up, host)",
+                        "refresh": 1,
+                        "regex": "",
                         "sort": 1,
-                        "multi": False,
-                        "includeAll": False,
+                        "multi": True,
+                        "includeAll": True,
                         "current": {},
                         "hide": 0,
                         "options": [],
                         "query": {
-                            "query": "up",
+                            "query": "label_values(up, host)",
                             "refId": "PrometheusVariableQueryEditor-VariableQuery"
                         }
                     }
@@ -1122,7 +1122,7 @@ def create_slo_dashboard() -> Dict:
         x=0, y=y, w=6, h=5,
         unit="percentunit",
         targets=[
-            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[1h])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[1h])))", "legendFormat": "Доступность 1ч", "refId": "A"}  # noqa: E501
+            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[1h])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[1h])))", "legendFormat": "Доступность 1ч", "refId": "A"}  # noqa: E501
         ],
         color_mode="value"
     ))
@@ -1134,7 +1134,7 @@ def create_slo_dashboard() -> Dict:
         x=6, y=y, w=6, h=5,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[30m]))", "legendFormat": "Задержка P95 30м", "refId": "A"}  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[30m]))", "legendFormat": "Задержка P95 30м", "refId": "A"}  # noqa: E501
         ],
         color_mode="value"
     ))
@@ -1146,7 +1146,7 @@ def create_slo_dashboard() -> Dict:
         x=12, y=y, w=6, h=5,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P99 5м", "refId": "A"}  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P99 5м", "refId": "A"}  # noqa: E501
         ],
         color_mode="value"
     ))
@@ -1158,7 +1158,7 @@ def create_slo_dashboard() -> Dict:
         x=18, y=y, w=6, h=5,
         unit="percentunit",
         targets=[
-            {"expr": "sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[5m])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Доля ошибок 5м", "refId": "A"}  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[5m])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Доля ошибок 5м", "refId": "A"}  # noqa: E501
         ],
         color_mode="value"
     ))
@@ -1183,7 +1183,7 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "(0.001 - (1 - (1 - (sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[24h])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[24h])))))) / 0.001", "legendFormat": "Оставшийся бюджет ошибок", "refId": "A"},  # noqa: E501
+            {"expr": "(0.001 - (1 - (1 - (sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[24h])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[24h])))))) / 0.001", "legendFormat": "Оставшийся бюджет ошибок", "refId": "A"},  # noqa: E501
             {"expr": "0", "legendFormat": "Бюджет исчерпан", "refId": "B"}
         ]
     ))
@@ -1203,8 +1203,8 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "(sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[5m])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[5m]))) / 0.001", "legendFormat": "Сгорание бюджета 5м", "refId": "A"},  # noqa: E501
-            {"expr": "(sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[30m])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[30m]))) / 0.001", "legendFormat": "Сгорание бюджета 30м", "refId": "B"}  # noqa: E501
+            {"expr": "(sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[5m])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[5m]))) / 0.001", "legendFormat": "Сгорание бюджета 5м", "refId": "A"},  # noqa: E501
+            {"expr": "(sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[30m])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[30m]))) / 0.001", "legendFormat": "Сгорание бюджета 30м", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1228,9 +1228,9 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[1h])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[1h])))", "legendFormat": "Доступность 1ч", "refId": "A"},  # noqa: E501
-            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[6h])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[6h])))", "legendFormat": "Доступность 6ч", "refId": "B"},  # noqa: E501
-            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[24h])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[24h])))", "legendFormat": "Доступность 24ч", "refId": "C"}  # noqa: E501
+            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[1h])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[1h])))", "legendFormat": "Доступность 1ч", "refId": "A"},  # noqa: E501
+            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[6h])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[6h])))", "legendFormat": "Доступность 6ч", "refId": "B"},  # noqa: E501
+            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[24h])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[24h])))", "legendFormat": "Доступность 24ч", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1246,9 +1246,9 @@ def create_slo_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -1259,11 +1259,11 @@ def create_slo_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Всего запросов/с", "refId": "A"},  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Всего запросов/с", "refId": "A"},  # noqa: E501
             # Breakdown по причине отказа (CLIENT_ERROR / RATE_LIMIT_ERROR /
             # TIMEOUT_ERROR / PROTOCOL_ERROR / SERVER_ERROR): сумма серий равна
             # прежней общей «Ошибок/с», но теперь видно, почему отказываем.
-            {"expr": "sum by (type) (rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{type}}", "refId": "B"}  # noqa: E501
+            {"expr": "sum by (type) (rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{type}}", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1286,7 +1286,7 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[1h])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[1h])))", "legendFormat": "Доступность", "refId": "A"},  # noqa: E501
+            {"expr": "1 - (sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[1h])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[1h])))", "legendFormat": "Доступность", "refId": "A"},  # noqa: E501
             {"expr": "0.999", "legendFormat": "Цель SLO (99.9%)", "refId": "B"}
         ]
     ))
@@ -1305,7 +1305,7 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[30m]))", "legendFormat": "Задержка P95", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[30m]))", "legendFormat": "Задержка P95", "refId": "A"},  # noqa: E501
             {"expr": "0.05", "legendFormat": "Цель SLO (50мс)", "refId": "B"}
         ]
     ))
@@ -1326,7 +1326,7 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "sum(rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[5m])) / sum(rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Доля ошибок", "refId": "A"},  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[5m])) / sum(rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Доля ошибок", "refId": "A"},  # noqa: E501
             {"expr": "0.01", "legendFormat": "Цель SLO (1%)", "refId": "B"}
         ]
     ))
@@ -1345,7 +1345,7 @@ def create_slo_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P99", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Задержка P99", "refId": "A"},  # noqa: E501
             {"expr": "0.1", "legendFormat": "Цель SLO (100мс)", "refId": "B"}
         ]
     ))
@@ -1612,16 +1612,16 @@ def create_metric_panel_for_new_metric(metric_name: str, panel_id: int, x: int, 
     if '_bucket{' in metric_name or 'histogram_quantile' in metric_name:
         # Create percentile panels
         targets = [
-            {"expr": f"histogram_quantile(0.50, rate({metric_name}_bucket{{vm=~\"${{vm:regex}}\"}}[5m]))", "legendFormat": f"{legend_format} p50", "refId": "A"},  # noqa: E501
-            {"expr": f"histogram_quantile(0.95, rate({metric_name}_bucket{{vm=~\"${{vm:regex}}\"}}[5m]))", "legendFormat": f"{legend_format} p95", "refId": "B"},  # noqa: E501
-            {"expr": f"histogram_quantile(0.99, rate({metric_name}_bucket{{vm=~\"${{vm:regex}}\"}}[5m]))", "legendFormat": f"{legend_format} p99", "refId": "C"}  # noqa: E501
+            {"expr": f"histogram_quantile(0.50, rate({metric_name}_bucket{{host=~\"${{vm:regex}}\"}}[5m]))", "legendFormat": f"{legend_format} p50", "refId": "A"},  # noqa: E501
+            {"expr": f"histogram_quantile(0.95, rate({metric_name}_bucket{{host=~\"${{vm:regex}}\"}}[5m]))", "legendFormat": f"{legend_format} p95", "refId": "B"},  # noqa: E501
+            {"expr": f"histogram_quantile(0.99, rate({metric_name}_bucket{{host=~\"${{vm:regex}}\"}}[5m]))", "legendFormat": f"{legend_format} p99", "refId": "C"}  # noqa: E501
         ]
     else:
         # Simple rate or gauge
         if '_total' in metric_name:
-            expr = f"rate({metric_name}{{vm=~\"${{vm:regex}}\"}}[1m])"
+            expr = f"rate({metric_name}{{host=~\"${{vm:regex}}\"}}[1m])"
         else:
-            expr = f"{metric_name}{{vm=~\"${{vm:regex}}\"}}"
+            expr = f"{metric_name}{{host=~\"${{vm:regex}}\"}}"
 
         targets = [
             {"expr": expr, "legendFormat": legend_format, "refId": "A"}
@@ -1842,10 +1842,10 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_requests_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]) / clamp_min(scalar(max(rate(l2_proxy_per_client_id_requests_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))), 1e-6))", "legendFormat": "{{client_id}}", "refId": "A"},  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]) / clamp_min(scalar(max(rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))), 1e-6))", "legendFormat": "{{client_id}}", "refId": "A"},  # noqa: E501
             # Выброшенные значения меток: их исчезновение из top-k иначе
             # выглядит как «клиент перестал ходить».
-            {"expr": "rate(l2_proxy_per_client_id_dropped_labels_total{vm=~\"${vm:regex}\"}[5m])", "legendFormat": "Выброшено меток/с", "refId": "B"}  # noqa: E501
+            {"expr": "rate(l2_proxy_per_client_id_dropped_labels_total{host=~\"${vm:regex}\"}[5m])", "legendFormat": "Выброшено меток/с", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 6
@@ -1858,7 +1858,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_requests_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -1877,7 +1877,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_rejected_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_rejected_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1897,7 +1897,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, histogram_quantile(0.95, sum(rate(l2_proxy_per_client_id_latency_seconds_bucket{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m])) by (le, client_id)))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, histogram_quantile(0.95, sum(rate(l2_proxy_per_client_id_latency_seconds_bucket{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m])) by (le, client_id)))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -1916,7 +1916,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_rejected_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]) / clamp_min(rate(l2_proxy_per_client_id_requests_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]), 0.0001))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_rejected_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]) / clamp_min(rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]), 0.0001))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1937,7 +1937,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_duplicate_requests_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_duplicate_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1958,7 +1958,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_duplicate_rejected_total{vm=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_duplicate_rejected_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))", "legendFormat": "{{client_id}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1979,7 +1979,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_proxy_duplicate_tracked_clients{vm=~\"${vm:regex}\"}", "legendFormat": "client-id", "refId": "A"}  # noqa: E501
+            {"expr": "l2_proxy_duplicate_tracked_clients{host=~\"${vm:regex}\"}", "legendFormat": "client-id", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -1993,7 +1993,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="ops",
         targets=[
-            {"expr": "sum by (reason) (rate(l2_proxy_duplicate_cache_evictions_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_proxy_duplicate_cache_evictions_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2007,19 +2007,19 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_response_cache_hits_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "HIT/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_proxy_response_cache_misses_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "MISS/с", "refId": "B"}  # noqa: E501
+            {"expr": "rate(l2_proxy_response_cache_hits_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "HIT/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_proxy_response_cache_misses_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "MISS/с", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
     panels.append(create_timeseries_panel(
         title="Прокси-кеш POST-ответов: записи и вытеснения",
-        id=90,
+        id=91,
         x=0, y=y, w=24, h=8,
         unit="1",
         targets=[
-            {"expr": "l2_proxy_response_cache_entries{vm=~\"${vm:regex}\"}", "legendFormat": "Записей", "refId": "A"},  # noqa: E501
-            {"expr": "sum by (reason) (rate(l2_proxy_response_cache_evictions_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "Вытеснения: {{reason}}", "refId": "B"}  # noqa: E501
+            {"expr": "l2_proxy_response_cache_entries{host=~\"${vm:regex}\"}", "legendFormat": "Записей", "refId": "A"},  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_proxy_response_cache_evictions_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "Вытеснения: {{reason}}", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2035,7 +2035,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_client_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_client_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2054,7 +2054,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_proxy_client_request_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_client_request_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2065,8 +2065,8 @@ def create_proxy_dashboard() -> Dict:
         x=16, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_duplicate_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "NATS re-send/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_proxy_duplicate_posts_detected_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Дубл. POST-тела/с", "refId": "B"}  # noqa: E501
+            {"expr": "rate(l2_proxy_duplicate_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "NATS re-send/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_proxy_duplicate_posts_detected_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Дубл. POST-тела/с", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2082,7 +2082,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="Bps",
         targets=[
-            {"expr": "rate(l2_proxy_bytes_received_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Получено Б/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_bytes_received_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Получено Б/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2093,7 +2093,7 @@ def create_proxy_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="Bps",
         targets=[
-            {"expr": "rate(l2_proxy_bytes_sent_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено Б/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_bytes_sent_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено Б/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2109,9 +2109,9 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -2122,9 +2122,9 @@ def create_proxy_dashboard() -> Dict:
         x=12, y=y, w=6, h=8,
         unit="bytes",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_request_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_request_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_request_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_request_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -2135,9 +2135,9 @@ def create_proxy_dashboard() -> Dict:
         x=18, y=y, w=6, h=8,
         unit="bytes",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_response_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_response_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_response_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_response_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_response_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_response_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2153,7 +2153,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_nats_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_nats_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2172,7 +2172,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_proxy_nats_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_nats_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2183,13 +2183,13 @@ def create_proxy_dashboard() -> Dict:
         x=16, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_nats_connection_creates_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Создания/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_proxy_nats_connection_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки подкл./с", "refId": "B"},  # noqa: E501
+            {"expr": "rate(l2_proxy_nats_connection_creates_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Создания/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_proxy_nats_connection_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки подкл./с", "refId": "B"},  # noqa: E501
             # Таймауты запросов, успешные переподключения и число активных
             # подписок — по ним видно «NATS шуршал» и «подписки текут».
-            {"expr": "rate(l2_proxy_nats_timeouts_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Таймауты/с", "refId": "C"},  # noqa: E501
-            {"expr": "rate(l2_proxy_nats_reconnects_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Переподключения/с", "refId": "D"},  # noqa: E501
-            {"expr": "l2_proxy_nats_subscriptions{vm=~\"${vm:regex}\"}", "legendFormat": "Подписки", "refId": "E"}  # noqa: E501
+            {"expr": "rate(l2_proxy_nats_timeouts_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Таймауты/с", "refId": "C"},  # noqa: E501
+            {"expr": "rate(l2_proxy_nats_reconnects_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Переподключения/с", "refId": "D"},  # noqa: E501
+            {"expr": "l2_proxy_nats_subscriptions{host=~\"${vm:regex}\"}", "legendFormat": "Подписки", "refId": "E"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2201,9 +2201,9 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_nats_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_nats_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_nats_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_nats_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_nats_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_nats_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2219,7 +2219,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=6, h=8,
         unit="short",
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_poll_attempts_total{vm=~"${vm:regex}"}[5m])) / clamp_min(sum(rate(l2_proxy_nats_requests_total{vm=~"${vm:regex}"}[5m])), 0.0001)', "legendFormat": "attempts/req", "refId": "A"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_poll_attempts_total{host=~"${vm:regex}"}[5m])) / clamp_min(sum(rate(l2_proxy_nats_requests_total{host=~"${vm:regex}"}[5m])), 0.0001)', "legendFormat": "attempts/req", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2230,9 +2230,9 @@ def create_proxy_dashboard() -> Dict:
         x=6, y=y, w=6, h=8,
         unit="s",
         targets=[
-            {"expr": 'histogram_quantile(0.50, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": 'histogram_quantile(0.50, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -2243,8 +2243,8 @@ def create_proxy_dashboard() -> Dict:
         x=12, y=y, w=6, h=8,
         unit="s",
         targets=[
-            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_nats_poll_retry_wait_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_retry_wait_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_nats_poll_retry_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_retry_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -2255,9 +2255,9 @@ def create_proxy_dashboard() -> Dict:
         x=18, y=y, w=6, h=8,
         unit="s",
         targets=[
-            {"expr": 'histogram_quantile(0.50, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": 'histogram_quantile(0.50, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.95, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2269,8 +2269,8 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": 'sum(rate(l2_proxy_task_queue_enqueued_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "enqueued/s", "refId": "A"},  # noqa: E501
-            {"expr": 'sum(rate(l2_proxy_task_queue_rejected_total{vm=~"${vm:regex}"}[1m]))', "legendFormat": "rejected/s", "refId": "B"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_task_queue_enqueued_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "enqueued/s", "refId": "A"},  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_task_queue_rejected_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "rejected/s", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2281,8 +2281,8 @@ def create_proxy_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "wait p99", "refId": "A"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{vm=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "poll p99", "refId": "B"}  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "wait p99", "refId": "A"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "poll p99", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2294,8 +2294,8 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="short",
         targets=[
-            {"expr": 'l2_proxy_task_queue_size{vm=~"${vm:regex}"}', "legendFormat": "depth", "refId": "A"},  # noqa: E501
-            {"expr": 'l2_proxy_task_queue_capacity{vm=~"${vm:regex}"}', "legendFormat": "capacity", "refId": "B"}  # noqa: E501
+            {"expr": 'l2_proxy_task_queue_size{host=~"${vm:regex}"}', "legendFormat": "depth", "refId": "A"},  # noqa: E501
+            {"expr": 'l2_proxy_task_queue_capacity{host=~"${vm:regex}"}', "legendFormat": "capacity", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2311,12 +2311,12 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_http_pool_active_clients{vm=~\"${vm:regex}\"}", "legendFormat": "Активные", "refId": "A"},  # noqa: E501
+            {"expr": "l2_http_pool_active_clients{host=~\"${vm:regex}\"}", "legendFormat": "Активные", "refId": "A"},  # noqa: E501
             # Время ожидания свободного соединения и таймауты получения: по
             # ним видно, что пул исчерпан и вызывающие стоят в очереди.
-            {"expr": "histogram_quantile(0.95, sum by (le) (rate(l2_http_pool_client_acquisition_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m])))", "legendFormat": "Ожидание P95", "refId": "B"},  # noqa: E501
-            {"expr": "rate(l2_http_pool_client_acquisition_timeouts_total{vm=~\"${vm:regex}\"}[5m])", "legendFormat": "Таймауты/с", "refId": "C"},  # noqa: E501
-            {"expr": "l2_http_pool_available_clients{vm=~\"${vm:regex}\"}", "legendFormat": "Доступные", "refId": "B"}  # noqa: E501
+            {"expr": "histogram_quantile(0.95, sum by (le) (rate(l2_http_pool_client_acquisition_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m])))", "legendFormat": "Ожидание P95", "refId": "B"},  # noqa: E501
+            {"expr": "rate(l2_http_pool_client_acquisition_timeouts_total{host=~\"${vm:regex}\"}[5m])", "legendFormat": "Таймауты/с", "refId": "C"},  # noqa: E501
+            {"expr": "l2_http_pool_available_clients{host=~\"${vm:regex}\"}", "legendFormat": "Доступные", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2327,8 +2327,8 @@ def create_proxy_dashboard() -> Dict:
         x=12, y=y, w=6, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_http_pool_client_acquisitions_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Получения/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_http_pool_client_releases_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Возвраты/с", "refId": "B"}  # noqa: E501
+            {"expr": "rate(l2_http_pool_client_acquisitions_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Получения/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_http_pool_client_releases_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Возвраты/с", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2339,7 +2339,7 @@ def create_proxy_dashboard() -> Dict:
         x=18, y=y, w=6, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_http_pool_stale_evictions_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Вытеснения/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_http_pool_stale_evictions_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Вытеснения/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2355,7 +2355,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=6, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_rate_limiter_tokens{vm=~\"${vm:regex}\"}", "legendFormat": "Токены", "refId": "A"}  # noqa: E501
+            {"expr": "l2_rate_limiter_tokens{host=~\"${vm:regex}\"}", "legendFormat": "Токены", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2374,9 +2374,9 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_rate_limiter_rejected_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отклонено/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_rate_limiter_rejected_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отклонено/с", "refId": "A"},  # noqa: E501
             # Все отказы прокси одной линией, разобранные по причине.
-            {"expr": "sum by (reason) (rate(l2_proxy_rejections_total{vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{reason}}", "refId": "B"}  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_proxy_rejections_total{host=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{reason}}", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2395,7 +2395,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_per_ip_rate_limiter_rejected_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отклонено/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_per_ip_rate_limiter_rejected_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отклонено/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2406,7 +2406,7 @@ def create_proxy_dashboard() -> Dict:
         x=18, y=y, w=6, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_proxy_per_ip_rate_limiter_ips_tracked{vm=~\"${vm:regex}\"}", "legendFormat": "Отслеживаемые IP", "refId": "A"}  # noqa: E501
+            {"expr": "l2_proxy_per_ip_rate_limiter_ips_tracked{host=~\"${vm:regex}\"}", "legendFormat": "Отслеживаемые IP", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2418,7 +2418,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_ip_requests_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{ip}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_ip_requests_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{ip}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2437,7 +2437,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_ip_rejected_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{ip}}", "refId": "A"}  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_ip_rejected_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{ip}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2453,7 +2453,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_db_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "{{db}} {{type}} {{status}}", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_proxy_db_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "{{db}} {{type}} {{status}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2464,9 +2464,9 @@ def create_proxy_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_db_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_db_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_db_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99 {{db}}", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_db_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_db_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_db_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99 {{db}}", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2478,9 +2478,9 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_proxy_db_nats_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_proxy_db_nats_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_proxy_db_nats_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99 {{db}}", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_proxy_db_nats_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_proxy_db_nats_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_proxy_db_nats_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99 {{db}}", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -2499,7 +2499,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "sum(rate(l2_proxy_db_requests_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[1m])) by (db)", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_db_requests_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[1m])) by (db)", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2515,7 +2515,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum by (status) (rate(l2_proxy_responses_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (status) (rate(l2_proxy_responses_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2534,7 +2534,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "sum(rate(l2_proxy_responses_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[5m])) / clamp_min(sum(rate(l2_proxy_responses_total{vm=~\"${vm:regex}\"}[5m])), 0.0001)", "legendFormat": "доля ошибок", "refId": "A"}  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_responses_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[5m])) / clamp_min(sum(rate(l2_proxy_responses_total{host=~\"${vm:regex}\"}[5m])), 0.0001)", "legendFormat": "доля ошибок", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2546,7 +2546,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_proxy_in_flight_requests{vm=~\"${vm:regex}\"}", "legendFormat": "in-flight", "refId": "A"}  # noqa: E501
+            {"expr": "l2_proxy_in_flight_requests{host=~\"${vm:regex}\"}", "legendFormat": "in-flight", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2564,7 +2564,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_proxy_nats_connected{vm=~\"${vm:regex}\"}", "legendFormat": "подключено", "refId": "A"}  # noqa: E501
+            {"expr": "l2_proxy_nats_connected{host=~\"${vm:regex}\"}", "legendFormat": "подключено", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2582,10 +2582,10 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_proxy_health_ready{vm=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"},  # noqa: E501
+            {"expr": "l2_proxy_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"},  # noqa: E501
             # Почему сервис отвечал «не готов»: причина видна только в теле
             # /health/ready и в логе.
-            {"expr": "sum by (reason) (rate(l2_proxy_not_ready_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "B"},  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_proxy_not_ready_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "B"},  # noqa: E501
         ]
     ))
     y += 8
@@ -2597,8 +2597,8 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum(rate(l2_proxy_responses_total{status=~\"2..|3..\",vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "успешные/с", "refId": "A"},  # noqa: E501
-            {"expr": "sum(rate(l2_proxy_responses_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "ошибки/с", "refId": "B"}  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_responses_total{status=~\"2..|3..\",host=~\"${vm:regex}\"}[1m]))", "legendFormat": "успешные/с", "refId": "A"},  # noqa: E501
+            {"expr": "sum(rate(l2_proxy_responses_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[1m]))", "legendFormat": "ошибки/с", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2613,7 +2613,7 @@ def create_proxy_dashboard() -> Dict:
         unit="short",
         color_mode="none",
         targets=[
-            {"expr": "l2_common_build_info{vm=~\"${vm:regex}\"}", "legendFormat": "{{version}} ({{mode}})", "refId": "A"}  # noqa: E501
+            {"expr": "l2_common_build_info{host=~\"${vm:regex}\"}", "legendFormat": "{{version}} ({{mode}})", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2626,7 +2626,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="short",
         targets=[
-            {"expr": "sum by (outcome) (rate(l2_common_stats_history_samples_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{outcome}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (outcome) (rate(l2_common_stats_history_samples_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{outcome}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2640,7 +2640,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_common_stats_history_buffer_size{vm=~\"${vm:regex}\"}", "legendFormat": "{{history}}", "refId": "A"}  # noqa: E501
+            {"expr": "l2_common_stats_history_buffer_size{host=~\"${vm:regex}\"}", "legendFormat": "{{history}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2653,7 +2653,7 @@ def create_proxy_dashboard() -> Dict:
         unit="short",
         color_mode="background",
         targets=[
-            {"expr": "max(l2_common_crash_dumps{vm=~\"${vm:regex}\"})", "legendFormat": "дампов", "refId": "A"}  # noqa: E501
+            {"expr": "max(l2_common_crash_dumps{host=~\"${vm:regex}\"})", "legendFormat": "дампов", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2687,7 +2687,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_worker_requests_processed_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_requests_processed_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2698,7 +2698,7 @@ def create_worker_dashboard() -> Dict:
         x=8, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_worker_l2_calls_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Вызовы/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_l2_calls_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Вызовы/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2717,10 +2717,10 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_worker_l2_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_worker_l2_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"},  # noqa: E501
             # Повторы вызова L2: выполненный повтор и исчерпанные попытки.
-            {"expr": "sum by (outcome) (rate(l2_worker_retries_total{vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{outcome}}", "refId": "C"},  # noqa: E501
-            {"expr": "rate(l2_worker_l2_call_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с {{type}}", "refId": "B"}  # noqa: E501
+            {"expr": "sum by (outcome) (rate(l2_worker_retries_total{host=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{outcome}}", "refId": "C"},  # noqa: E501
+            {"expr": "rate(l2_worker_l2_call_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с {{type}}", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2736,7 +2736,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="Bps",
         targets=[
-            {"expr": "rate(l2_worker_bytes_received_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Получено Б/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_bytes_received_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Получено Б/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2747,7 +2747,7 @@ def create_worker_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="Bps",
         targets=[
-            {"expr": "rate(l2_worker_bytes_sent_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено Б/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_bytes_sent_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено Б/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2763,9 +2763,9 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_worker_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_worker_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_worker_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_worker_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_worker_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_worker_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -2776,9 +2776,9 @@ def create_worker_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_worker_l2_call_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_worker_l2_call_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_worker_l2_call_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_worker_l2_call_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_worker_l2_call_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_worker_l2_call_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2791,7 +2791,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.99, sum by (le, backend) (rate(l2_worker_l2_server_call_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m])))", "legendFormat": "{{backend}} p99", "refId": "A"}  # noqa: E501
+            {"expr": "histogram_quantile(0.99, sum by (le, backend) (rate(l2_worker_l2_server_call_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m])))", "legendFormat": "{{backend}} p99", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2807,9 +2807,9 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="bytes",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_worker_l2_response_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_worker_l2_response_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_worker_l2_response_size_bytes_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_worker_l2_response_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_worker_l2_response_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_worker_l2_response_size_bytes_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2833,7 +2833,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_worker_processing_json_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки JSON/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_processing_json_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки JSON/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2852,11 +2852,11 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_worker_processing_validation_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки валидации/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_worker_processing_validation_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки валидации/с", "refId": "A"},  # noqa: E501
             # Разбор по отвергнутому полю запроса: метка ограничена
             # конфигурацией валидатора (текст ошибки в метку не годится —
             # он содержит клиентские значения).
-            {"expr": "sum by (field) (rate(l2_worker_request_validation_errors_total{vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{field}}/с", "refId": "B"}  # noqa: E501
+            {"expr": "sum by (field) (rate(l2_worker_request_validation_errors_total{host=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{field}}/с", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2875,7 +2875,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_worker_circuit_breaker_state{vm=~\"${vm:regex}\"}", "legendFormat": "0=закрыт 1=открыт 2=полуоткрыт", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_circuit_breaker_state{host=~\"${vm:regex}\"}", "legendFormat": "0=закрыт 1=открыт 2=полуоткрыт", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2887,7 +2887,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum by (to) (rate(l2_worker_circuit_breaker_transitions_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{to}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (to) (rate(l2_worker_circuit_breaker_transitions_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{to}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2906,7 +2906,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_worker_circuit_breaker_rejected_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "отклонено/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_circuit_breaker_rejected_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "отклонено/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2922,7 +2922,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_worker_duplicate_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Дубликаты/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_duplicate_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Дубликаты/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2938,10 +2938,10 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_worker_db_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "{{db}} {{type}} {{status}}", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_worker_db_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "{{db}} {{type}} {{status}}", "refId": "A"},  # noqa: E501
             # Неудачные запросы по классу SQLSTATE: видно, «отвалилась» ли БД
             # (08), упёрся ли запрос в синтаксис (42) или в ограничения (23).
-            {"expr": "sum by (error_class) (rate(l2_worker_db_query_errors_total{vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{error_class}}", "refId": "B"}  # noqa: E501
+            {"expr": "sum by (error_class) (rate(l2_worker_db_query_errors_total{host=~\"${vm:regex}\"}[1m]))", "legendFormat": "{{error_class}}", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2952,9 +2952,9 @@ def create_worker_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_worker_db_query_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_worker_db_query_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_worker_db_query_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99 {{db}}", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_worker_db_query_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_worker_db_query_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_worker_db_query_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99 {{db}}", "refId": "C"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2966,8 +2966,8 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_worker_db_pool_connections{vm=~\"${vm:regex}\"}", "legendFormat": "{{db}} {{state}}", "refId": "A"},  # noqa: E501
-            {"expr": "l2_worker_db_pool_capacity{vm=~\"${vm:regex}\"}", "legendFormat": "лимит {{db}}", "refId": "B"}  # noqa: E501
+            {"expr": "l2_worker_db_pool_connections{host=~\"${vm:regex}\"}", "legendFormat": "{{db}} {{state}}", "refId": "A"},  # noqa: E501
+            {"expr": "l2_worker_db_pool_capacity{host=~\"${vm:regex}\"}", "legendFormat": "лимит {{db}}", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -2986,7 +2986,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "sum(rate(l2_worker_db_requests_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[1m])) by (db)", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum(rate(l2_worker_db_requests_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[1m])) by (db)", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3005,7 +3005,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_worker_db_gateway_ready{vm=~\"${vm:regex}\"}", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_db_gateway_ready{host=~\"${vm:regex}\"}", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3024,7 +3024,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_worker_db_pool_exhausted_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_worker_db_pool_exhausted_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "{{db}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3035,8 +3035,8 @@ def create_worker_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_worker_db_pool_acquire_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_worker_db_pool_acquire_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_worker_db_pool_acquire_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50 {{db}}", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_worker_db_pool_acquire_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95 {{db}}", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3052,7 +3052,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum by (status) (rate(l2_worker_responses_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (status) (rate(l2_worker_responses_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3071,7 +3071,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "sum(rate(l2_worker_responses_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[5m])) / clamp_min(sum(rate(l2_worker_responses_total{vm=~\"${vm:regex}\"}[5m])), 0.0001)", "legendFormat": "доля ошибок", "refId": "A"}  # noqa: E501
+            {"expr": "sum(rate(l2_worker_responses_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[5m])) / clamp_min(sum(rate(l2_worker_responses_total{host=~\"${vm:regex}\"}[5m])), 0.0001)", "legendFormat": "доля ошибок", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3083,7 +3083,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_worker_in_flight_requests{vm=~\"${vm:regex}\"}", "legendFormat": "in-flight", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_in_flight_requests{host=~\"${vm:regex}\"}", "legendFormat": "in-flight", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3094,13 +3094,17 @@ def create_worker_dashboard() -> Dict:
         x=8, y=y, w=8, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_worker_queue_size{vm=~\"${vm:regex}\"}", "legendFormat": "queue", "refId": "A"},  # noqa: E501
+            {"expr": "l2_worker_queue_size{host=~\"${vm:regex}\"}", "legendFormat": "queue", "refId": "A"},  # noqa: E501
             # Занятые воркеры: глубина очереди сама по себе не говорит,
             # работают ли пулы.
-            {"expr": "l2_worker_active_workers{vm=~\"${vm:regex}\"}", "legendFormat": "занято воркеров", "refId": "B"},  # noqa: E501
+            {"expr": "l2_worker_active_workers{host=~\"${vm:regex}\"}", "legendFormat": "занято воркеров", "refId": "B"},  # noqa: E501
             # Знаменатель насыщения: без ёмкости глубина очереди ничего не
             # говорит о том, близко ли пул к пределу.
-            {"expr": "l2_worker_queue_capacity{vm=~\"${vm:regex}\"}", "legendFormat": "capacity", "refId": "B"}  # noqa: E501
+            {"expr": "l2_worker_queue_capacity{host=~\"${vm:regex}\"}", "legendFormat": "capacity", "refId": "B"},  # noqa: E501
+            # Отклонённые задачи: ненулевой темп означает переполнение
+            # очереди пула воркера (delivery thread не блокируется, см.
+            # try_enqueue).
+            {"expr": 'rate(l2_worker_queue_rejected_total{host=~"${vm:regex}"}[1m])', "legendFormat": "отклонено/с", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -3118,7 +3122,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_worker_nats_connected{vm=~\"${vm:regex}\"}", "legendFormat": "подключено", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_nats_connected{host=~\"${vm:regex}\"}", "legendFormat": "подключено", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3137,8 +3141,8 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_worker_health_ready{vm=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"},  # noqa: E501
-            {"expr": "sum by (reason) (rate(l2_worker_not_ready_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "B"},  # noqa: E501
+            {"expr": "l2_worker_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"},  # noqa: E501
+            {"expr": "sum by (reason) (rate(l2_worker_not_ready_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "B"},  # noqa: E501
         ]
     ))
     y += 8
@@ -3150,7 +3154,7 @@ def create_worker_dashboard() -> Dict:
         x=8, y=y, w=8, h=8,
         unit="s",
         targets=[
-            {"expr": "l2_worker_graceful_shutdown_seconds{vm=~\"${vm:regex}\"}", "legendFormat": "drain, c", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_graceful_shutdown_seconds{host=~\"${vm:regex}\"}", "legendFormat": "drain, c", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3184,7 +3188,7 @@ def create_server_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_server_requests_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_server_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Запросы/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3203,7 +3207,7 @@ def create_server_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "rate(l2_server_request_errors_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_server_request_errors_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Ошибки/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3219,7 +3223,7 @@ def create_server_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="Bps",
         targets=[
-            {"expr": "rate(l2_server_bytes_received_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Получено Б/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_server_bytes_received_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Получено Б/с", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3230,7 +3234,7 @@ def create_server_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="Bps",
         targets=[
-            {"expr": "rate(l2_server_bytes_sent_total{vm=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено Б/с", "refId": "A"}  # noqa: E501
+            {"expr": "rate(l2_server_bytes_sent_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Отправлено Б/с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3246,9 +3250,9 @@ def create_server_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="s",
         targets=[
-            {"expr": "histogram_quantile(0.50, rate(l2_server_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
-            {"expr": "histogram_quantile(0.95, rate(l2_server_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
-            {"expr": "histogram_quantile(0.99, rate(l2_server_request_duration_seconds_bucket{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
+            {"expr": "histogram_quantile(0.50, rate(l2_server_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p50", "refId": "A"},  # noqa: E501
+            {"expr": "histogram_quantile(0.95, rate(l2_server_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p95", "refId": "B"},  # noqa: E501
+            {"expr": "histogram_quantile(0.99, rate(l2_server_request_duration_seconds_bucket{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "p99", "refId": "C"}  # noqa: E501
         ]
     ))
 
@@ -3265,7 +3269,7 @@ def create_server_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum by (status) (rate(l2_server_responses_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (status) (rate(l2_server_responses_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3284,7 +3288,7 @@ def create_server_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "sum(rate(l2_server_responses_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[5m])) / clamp_min(sum(rate(l2_server_responses_total{vm=~\"${vm:regex}\"}[5m])), 0.0001)", "legendFormat": "доля ошибок", "refId": "A"}  # noqa: E501
+            {"expr": "sum(rate(l2_server_responses_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[5m])) / clamp_min(sum(rate(l2_server_responses_total{host=~\"${vm:regex}\"}[5m])), 0.0001)", "legendFormat": "доля ошибок", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3296,8 +3300,8 @@ def create_server_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": "sum(rate(l2_server_responses_total{status=~\"2..|3..\",vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "успешные/с", "refId": "A"},  # noqa: E501
-            {"expr": "sum(rate(l2_server_responses_total{status=~\"4..|5..\",vm=~\"${vm:regex}\"}[1m]))", "legendFormat": "ошибки/с", "refId": "B"}  # noqa: E501
+            {"expr": "sum(rate(l2_server_responses_total{status=~\"2..|3..\",host=~\"${vm:regex}\"}[1m]))", "legendFormat": "успешные/с", "refId": "A"},  # noqa: E501
+            {"expr": "sum(rate(l2_server_responses_total{status=~\"4..|5..\",host=~\"${vm:regex}\"}[1m]))", "legendFormat": "ошибки/с", "refId": "B"}  # noqa: E501
         ]
     ))
 
@@ -3315,7 +3319,7 @@ def create_server_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_server_health_ready{vm=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"}  # noqa: E501
+            {"expr": "l2_server_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3352,7 +3356,7 @@ def create_spider_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_spider_healthy{vm=~\"${vm:regex}\"}", "legendFormat": "healthy", "refId": "A"}  # noqa: E501
+            {"expr": "l2_spider_healthy{host=~\"${vm:regex}\"}", "legendFormat": "healthy", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3363,7 +3367,7 @@ def create_spider_dashboard() -> Dict:
         x=6, y=y, w=12, h=8,
         unit="ops",
         targets=[
-            {"expr": "sum by (outcome) (rate(l2_spider_polls_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{outcome}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (outcome) (rate(l2_spider_polls_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{outcome}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3374,7 +3378,7 @@ def create_spider_dashboard() -> Dict:
         x=18, y=y, w=6, h=8,
         unit="s",
         targets=[
-            {"expr": "time() - l2_spider_last_success_timestamp{vm=~\"${vm:regex}\"}", "legendFormat": "возраст, с", "refId": "A"}  # noqa: E501
+            {"expr": "time() - l2_spider_last_success_timestamp{host=~\"${vm:regex}\"}", "legendFormat": "возраст, с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3390,7 +3394,7 @@ def create_spider_dashboard() -> Dict:
         x=0, y=y, w=12, h=8,
         unit="ops",
         targets=[
-            {"expr": "sum by (status) (rate(l2_spider_queries_total{vm=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
+            {"expr": "sum by (status) (rate(l2_spider_queries_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{status}}", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3401,7 +3405,7 @@ def create_spider_dashboard() -> Dict:
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": "l2_spider_last_poll_duration_seconds{vm=~\"${vm:regex}\"}", "legendFormat": "длительность", "refId": "A"}  # noqa: E501
+            {"expr": "l2_spider_last_poll_duration_seconds{host=~\"${vm:regex}\"}", "legendFormat": "длительность", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3426,8 +3430,8 @@ def _validate_dashboard(dashboard: Dict) -> List[str]:
         ids.add(pid)
         for t in p.get("targets", []) or []:
             expr = t.get("expr", "")
-            if "l2_" in expr and "vm=" not in expr:
-                errors.append(f"panel {pid} expr без vm label: {expr[:80]}")
+            if "l2_" in expr and "host=" not in expr:
+                errors.append(f"panel {pid} expr без host label: {expr[:80]}")
     # y-перекрытия — только warning (Grafana row h=1 может давать ложные срабатывания), не блокируем check  # noqa: E501
     # проверку оставляем как лог, но не как ошибку: собираем но не добавляем в errors
     return errors

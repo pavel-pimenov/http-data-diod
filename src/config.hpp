@@ -232,6 +232,10 @@ public:
   struct Proxy {
     std::string m_protocol{"http"};
     int m_port{8888};
+    // Number of proxy HTTP worker threads (httplib pool). Drives the task
+    // queue capacity too (threads * kQueuedTasksPerThread when the explicit
+    // limit is 0). Overrides the compile-time CPPHTTPLIB_THREAD_POOL_COUNT.
+    int m_threads{512};
     int m_http_pool_size{400};
     int m_http_pool_idle_timeout_seconds{300};
     int m_request_timeout_seconds{30};
@@ -243,6 +247,11 @@ public:
     // worker pool applies): a full queue rejects the connection instead of
     // growing memory, and the saturation alert gets a denominator.
     int m_max_queued_requests{0};
+    // A task that waited longer than this (seconds) in the proxy task queue
+    // for a free worker slot is logged as a stall. 0 disables the warning.
+    // Helps spot proxy-side queueing stalls (all worker threads busy on NATS)
+    // in the proxy log.
+    double m_task_queue_wait_threshold_seconds{10.0};
     // Forward non-JSON request bodies (zlib-compressed legacy test-port
     // payloads, binary blobs) instead of rejecting them with 400. Such bodies
     // are base64-encoded in the NATS envelope (body_is_binary) and decoded by

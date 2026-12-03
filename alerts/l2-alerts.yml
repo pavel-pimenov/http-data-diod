@@ -206,6 +206,17 @@ groups:
           description: "Воркер не подключён к NATS (l2_worker_nats_connected = {{ $value }}). Запросы прокси не доходят до исполнителя и завершаются таймаутом."
           runbook: "README.md → «Алерты (оповещения)»: проверьте контейнер nats-server и связь воркера с ним; лог воркера содержит причину реконнекта."
 
+      - alert: L2WorkerTaskQueueRejected
+        expr: sum(rate(l2_worker_queue_rejected_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: worker
+        annotations:
+          summary: "Воркер отклоняет NATS-задачи из-за переполненной очереди пула потоков"
+          description: "Воркер отклонил задачи из-за полной очереди пула: {{ $value }}/с. Очередь пула воркера (l2_worker_queue_size против l2_worker_queue_capacity) исчерпана; избыточные задачи получают 503, чтобы не блокировать NATS delivery thread."
+          runbook: "README.md → «Алерты (оповещения)»: смотрите l2_worker_active_workers и l2_worker_l2_call_duration_seconds — пул занят медленными L2/ODS-вызовами; увеличьте L2_WORKER_THREADS/L2_WORKER_QUEUE_SIZE или ускорьте downstream."
+
       - alert: L2WorkerCircuitBreakerOpen
         expr: max(l2_worker_circuit_breaker_state) == 1
         for: 5m

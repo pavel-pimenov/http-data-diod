@@ -48,6 +48,14 @@ public:
   template <class F, class... Args>
   auto enqueue(F &&f, Args &&...args)
       -> std::future<typename std::invoke_result_t<F, Args...>>;
+  // Non-blocking variant of enqueue(): returns false immediately (and discards
+  // the task) when the bounded queue is full, instead of blocking the producer
+  // until a worker frees a slot. Used by producers that must never stall —
+  // notably the NATS delivery thread, whose stall stops the worker from reading
+  // new messages from the broker. On success the task is queued and true is
+  // returned.
+  template <class F, class... Args>
+  bool try_enqueue(F &&f, Args &&...args);
   // Stops the pool: wakes producers/workers, drains queued tasks, joins
   // threads. Idempotent — safe to call multiple times (also called by the
   // destructor).
@@ -163,6 +171,26 @@ auto ThreadPool::enqueue(F &&f, Args &&...args)
   }
   this->m_queue.m_condition.notify_one();
   return res;
+}
+
+// add new work item to the pool without blocking the producer on a full queue
+template <class F, class... Args>
+bool ThreadPool::try_enqueue(F &&f, Args &&...args) {
+  using return_type = typename std::invoke_result_t<F, Args...>;
+
+  auto task = thread_pool_detail::make_packaged_task(
+      std::forward<F>(f), std::forward<Args>(args)...);
+
+  {
+    std::scoped_lock const lock(this->m_queue.m_mutex);
+    if (this->m_queue.m_stop.load() ||
+        this->m_queue.m_tasks.size() >= this->m_queue.m_max_queue_size) {
+      return false;
+    }
+    this->m_queue.m_tasks.emplace([task]() { (*task)(); });
+  }
+  this->m_queue.m_condition.notify_one();
+  return true;
 }
 
 // Stops the pool. Queued tasks are drained (workers finish them), then all

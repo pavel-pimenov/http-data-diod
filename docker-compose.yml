@@ -48,7 +48,7 @@ services:
             echo >> \"$${CONF}\";
           fi;
         fi;
-        exec nats-server -c \"$${CONF}\"
+        exec nats-server -c \"$${CONF}\" -DV
       "
     volumes:
       - nats-data:/data
@@ -529,7 +529,11 @@ services:
       # the worker pool applies); a non-zero value sets it explicitly. Either
       # way queue overflow becomes a rejected request instead of unbounded
       # memory growth, and l2_proxy_task_queue_saturated has a denominator.
+      - L2_PROXY_THREADS=${L2_PROXY_THREADS:-512}
       - L2_PROXY_MAX_QUEUED_REQUESTS=${L2_PROXY_MAX_QUEUED_REQUESTS:-0}
+      # Log a warning when a request waits longer than this (seconds) in the
+      # proxy task queue for a free worker slot (proxy-side queueing stall).
+      - L2_PROXY_TASK_QUEUE_WAIT_THRESHOLD_SECONDS=${L2_PROXY_TASK_QUEUE_WAIT_THRESHOLD_SECONDS:-10}
       # Forward non-JSON request bodies (zlib-compressed payloads) verbatim:
       # they are base64-encoded over NATS and decoded by the worker.
       # false = legacy behaviour (400 Invalid JSON). The bundled l2-server stub

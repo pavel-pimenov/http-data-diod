@@ -227,6 +227,8 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
   check_rule(check, non_negative, cfg.m_proxy.m_max_queued_requests,
              "L2_PROXY_MAX_QUEUED_REQUESTS",
              "must be >= 0, 0 = automatic bound");
+  check_rule(check, positive, cfg.m_proxy.m_threads,
+             "L2_PROXY_THREADS", "must be > 0");
   check_rule(check, positive, cfg.m_proxy.m_response_cache_ttl_ms,
              "PROXY_RESPONSE_CACHE_TTL_MS", "must be > 0");
   // The path filter is a POSIX regex compiled at startup: a malformed pattern
@@ -549,8 +551,13 @@ void Config::load_server_timeout_config() {
   m_worker.m_queue_size =
       get_env_int("L2_WORKER_QUEUE_SIZE", m_worker.m_queue_size);
   m_proxy.m_max_retries = get_env_int("MAX_RETRIES", m_proxy.m_max_retries);
+  m_proxy.m_threads =
+      get_env_int("L2_PROXY_THREADS", m_proxy.m_threads);
   m_proxy.m_max_queued_requests =
       get_env_int("L2_PROXY_MAX_QUEUED_REQUESTS", m_proxy.m_max_queued_requests);
+  m_proxy.m_task_queue_wait_threshold_seconds = get_env_double(
+      "L2_PROXY_TASK_QUEUE_WAIT_THRESHOLD_SECONDS",
+      m_proxy.m_task_queue_wait_threshold_seconds, 0.0, 3600.0);
   m_proxy.m_raw_body_passthrough =
       get_env_bool("PROXY_RAW_BODY_PASSTHROUGH",
                    m_proxy.m_raw_body_passthrough);

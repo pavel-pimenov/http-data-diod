@@ -1798,6 +1798,40 @@ TEST_CASE("ThreadPool: Basic enqueue and result", "[thread-pool]") {
   REQUIRE(future.get() == 42);
 }
 
+TEST_CASE("ThreadPool: try_enqueue rejects on a full queue and accepts after",
+          "[thread-pool]") {
+  // One worker thread with a queue of exactly 1 slot: occupy the worker and
+  // the slot, then try_enqueue must fail without blocking.
+  ThreadPool pool(1, 1);
+  std::promise<void> gate;
+  auto gate_future = gate.get_future();
+  auto running = pool.enqueue([&gate_future] { gate_future.wait(); });
+
+  // Wait until the single worker picked the task up, so the queue slot is free
+  // for the next enqueue (which will then fill the only slot).
+  while (pool.active_count() != 1) {
+    std::this_thread::yield();
+  }
+
+  // Fill the single queue slot: the worker is busy, so this task queues up.
+  REQUIRE(pool.try_enqueue([]() {}));
+
+  // Queue is now full (worker busy + 1 queued): try_enqueue must reject
+  // immediately instead of blocking the producer.
+  REQUIRE_FALSE(pool.try_enqueue([]() {}));
+
+  // Release the worker; both tasks drain, and try_enqueue accepts again.
+  gate.set_value();
+  running.get();
+  REQUIRE(test_wait_support::wait_for_condition(
+      [&pool] { return pool.queue_size() == 0 && pool.active_count() == 0; },
+      1000, std::chrono::milliseconds(1)));
+  REQUIRE(pool.try_enqueue([]() {}));
+  REQUIRE(test_wait_support::wait_for_condition(
+      [&pool] { return pool.queue_size() == 0 && pool.active_count() == 0; },
+      1000, std::chrono::milliseconds(1)));
+}
+
 TEST_CASE("ThreadPool: Multiple tasks complete", "[thread-pool]") {
   ThreadPool pool(4);
   std::vector<std::future<int>> futures;

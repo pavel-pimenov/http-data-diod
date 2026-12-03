@@ -44,6 +44,23 @@ public:
     }
   }
 
+  // Non-blocking enqueue: returns false (and discards the task) when the
+  // bounded queue is full. For the inline (Type::NONE) backend there is no
+  // queue, so the task always runs inline and true is returned.
+  template <class F, class... Args>
+  bool try_enqueue(F &&f, Args &&...args) {
+    switch (m_backend.m_type) {
+    case Type::CUSTOM:
+      return m_backend.m_custom_pool->try_enqueue(std::forward<F>(f),
+                                                  std::forward<Args>(args)...);
+    case Type::NONE:
+      enqueue(std::forward<F>(f), std::forward<Args>(args)...);
+      return true;
+    default:
+      throw std::runtime_error("Unknown thread pool type");
+    }
+  }
+
   [[nodiscard]] size_t queue_size() const {
     return m_backend.m_custom_pool ? m_backend.m_custom_pool->queue_size() : 0;
   }

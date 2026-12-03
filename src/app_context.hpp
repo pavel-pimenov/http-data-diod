@@ -203,6 +203,11 @@ struct WorkerMetrics {
   // Capacity of the worker thread-pool queue: the denominator that turns the
   // depth into a saturation ratio.
   prometheus::Gauge &m_queue_capacity;
+  // NATS tasks rejected because the worker thread-pool queue was full. The
+  // NATS delivery thread never blocks on a full queue (see try_enqueue), so a
+  // saturated pool drops excess tasks fast instead of stalling the broker read
+  // loop; this counter makes those drops observable.
+  prometheus::Counter &m_queue_rejected_total;
   // Workers of the thread pool currently executing a task: the real load of
   // the pool (the queue depth alone does not say whether the workers are busy).
   prometheus::Gauge &m_active_workers;

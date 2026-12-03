@@ -105,8 +105,30 @@ bool L2Worker::subscribe_nats_subject(const std::string &subject,
           return;
         }
         try {
-          m_clients.m_thread_pool->enqueue(
-              [this, data, reply_to, fn]() { fn(data, reply_to); });
+          if (m_clients.m_thread_pool->try_enqueue(
+                  [this, data, reply_to, fn]() { fn(data, reply_to); })) {
+            return;
+          }
+          // The worker thread-pool queue is full. We must NOT fall back to the
+          // blocking enqueue() here: this callback runs on the NATS delivery
+          // thread, and blocking it on a full queue would stop the worker from
+          // reading new messages from the broker (the whole service stalls
+          // behind it). Instead the task is rejected fast and a 503 reply is
+          // sent so the proxy frees its own worker slot without waiting out
+          // the full NATS timeout.
+          m_ctx.m_worker.m_metrics->m_queue_rejected_total.Increment();
+          const size_t queue_size = m_clients.m_thread_pool->queue_size();
+          const size_t queue_capacity =
+              m_clients.m_thread_pool->max_queue_capacity();
+          Logger::warn("{} rejected: worker thread-pool queue is full "
+                       "(size={}, capacity={}, reply_to={}); sending 503 to "
+                       "avoid stalling the NATS delivery thread",
+                       error_context, queue_size, queue_capacity, reply_to);
+          send_nats_response(
+              reply_to,
+              make_nats_error_reply_body(
+                  "Worker overloaded",
+                  "worker task queue is full, request rejected"));
         } catch (const std::exception &e) {
           // Pool is shutting down (enqueue throws on stopped pool). The
           // callback runs on the NATS delivery thread, so an exception must
