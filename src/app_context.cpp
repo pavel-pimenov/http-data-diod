@@ -534,6 +534,10 @@ void AppContext::init_worker_metrics() {
           "l2_worker_queue_rejected_total",
           "Total number of NATS tasks rejected because the worker thread-pool "
           "queue was full (delivery thread never blocks on a full queue)"),
+      reg_worker.counter_family(
+          "l2_worker_nats_publish_errors_total",
+          "NATS response publish failures by class (status label: "
+          "max_payload/other)"),
       reg_worker.gauge(
           "l2_worker_active_workers",
           "Worker thread-pool workers currently executing a task"),

@@ -537,33 +537,82 @@ void L2Worker::send_nats_response(const std::string &reply_to,
 void L2Worker::send_nats_response_impl(const std::string &reply_to,
                                        const std::string &response_json,
                                        const NatsHeaders *headers) const {
+  if (!m_clients.m_nats_client) {
+    Logger::error("Cannot send NATS response: client not initialized");
+    return;
+  }
+
+  natsStatus status = NATS_OK;
+  try {
+    status = headers
+                 ? m_clients.m_nats_client->publish_with_headers_status(
+                       reply_to, response_json, *headers)
+                 : m_clients.m_nats_client->publish_status(reply_to,
+                                                           response_json);
+  } catch (const std::exception &e) {
+    Logger::error("NATS publish to '{}' threw: {}", reply_to, e.what());
+    m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+        .Add({{"status", "other"}})
+        .Increment();
+    return;
+  }
+
+  if (status == NATS_OK) {
+    Logger::debug("NATS response sent to: {}, size: {}", reply_to,
+                  response_json.size());
+    return;
+  }
+
+  // An oversized response the broker refuses (NATS_MAX_PAYLOAD) must NOT be
+  // retried (it will never fit) and must NOT tear the connection down — the
+  // connection is healthy, only this single message is too large. Log it,
+  // count it, and drop the message: retrying 3x on a dead payload is what made
+  // the worker stall in the payload-exceeded incident.
+  if (status == NATS_MAX_PAYLOAD) {
+    Logger::error(
+        "NATS response rejected: payload exceeds the broker max_payload "
+        "limit, dropping message (reply_to={}, size={})",
+        reply_to, response_json.size());
+    m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+        .Add({{"status", "max_payload"}})
+        .Increment();
+    return;
+  }
+
+  // Connection-level / transient failures: retry a bounded number of times.
   for (int attempt = 0; attempt < kSendMaxRetries; ++attempt) {
-    if (!m_clients.m_nats_client) {
-      Logger::error("Cannot send NATS response: client not initialized");
+    status = headers
+                 ? m_clients.m_nats_client->publish_with_headers_status(
+                       reply_to, response_json, *headers)
+                 : m_clients.m_nats_client->publish_status(reply_to,
+                                                           response_json);
+    if (status == NATS_OK) {
+      Logger::debug("NATS response sent to: {}, size: {}", reply_to,
+                    response_json.size());
+      return;
+    }
+    if (status == NATS_MAX_PAYLOAD) {
+      Logger::error(
+          "NATS response rejected: payload exceeds the broker max_payload "
+          "limit, dropping message (reply_to={}, size={})",
+          reply_to, response_json.size());
+      m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+          .Add({{"status", "max_payload"}})
+          .Increment();
       return;
     }
 
-    try {
-      bool const success =
-          headers ? m_clients.m_nats_client->publish_with_headers(
-                        reply_to, response_json, *headers)
-                  : m_clients.m_nats_client->publish(reply_to, response_json);
-      if (success) {
-        Logger::debug("NATS response sent to: {}, size: {}", reply_to,
-                      response_json.size());
-        return;
-      }
-    } catch (const std::exception &e) {
-      Logger::warn("NATS publish attempt {}/{} failed: {}", attempt + 1,
-                   kSendMaxRetries, e.what());
-    }
-
+    Logger::warn("NATS publish attempt {}/{} failed to '{}': {}", attempt + 1,
+                 kSendMaxRetries, reply_to, natsStatus_GetText(status));
     if (attempt < kSendMaxRetries - 1) {
       std::this_thread::sleep_for(
           std::chrono::milliseconds(kSendRetryDelayMs));
     }
   }
 
+  m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+      .Add({{"status", "other"}})
+      .Increment();
   Logger::error("NATS response delivery failed after {} attempts to: {}",
                 kSendMaxRetries, reply_to);
 }

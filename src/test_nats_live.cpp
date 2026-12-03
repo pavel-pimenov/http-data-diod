@@ -437,6 +437,18 @@ struct L2BackendServer {
                          res.set_content(R"({"server_span_id":"l2-live-val"})",
                                          "application/json");
                        });
+    // 2 MiB response — comfortably above the stock 1 MiB nats-server
+    // max_payload. Lets the payload-exceeded path be exercised end to end: the
+    // worker must drop the oversized NATS reply without stalling.
+    m_http.http().Post("/api/big",
+                       [this](const httplib::Request &,
+                              httplib::Response &res) {
+                         m_posts.fetch_add(1);
+                         const std::string big(2u * 1024u * 1024u, 'x');
+                         res.set_content(R"({"server_span_id":"l2-live-big","data":")" +
+                                             big + R"("})",
+                                         "application/json");
+                       });
     m_http.start();
   }
 
@@ -1388,6 +1400,99 @@ TEST_CASE("NatsClient: request returns nullopt on an empty reply", "[nats-live]"
   REQUIRE(r2.m_data.empty());
   client.unsubscribe();
   client.disconnect();
+}
+
+TEST_CASE("NatsClient: oversized publish returns NATS_MAX_PAYLOAD and keeps the connection alive",
+          "[nats-live]") {
+  // The test nats-server runs with the stock 1 MiB max_payload, so a > 1 MiB
+  // message must be rejected by the broker. The whole point of the worker-side
+  // fix is that such a rejected payload returns NATS_MAX_PAYLOAD (not a torn
+  // connection), is dropped without retry, and the client stays usable.
+  NatsServer server;
+  server.start_live();
+
+  const std::string subject = unique_subject("nats.maxpayload");
+  NatsClient client(live_nats_cfg(subject, server.port()));
+  REQUIRE(client.connect());
+
+  // 2 MiB payload, comfortably above the 1 MiB broker limit.
+  const std::string big(2u * 1024u * 1024u, 'x');
+  const natsStatus big_status =
+      client.publish_with_headers_status(subject, big, {{"h", "v"}});
+  REQUIRE(big_status == NATS_MAX_PAYLOAD);
+
+  // The connection must survive the rejected publish: a small message right
+  // after still goes through.
+  const natsStatus ok_status = client.publish_with_headers_status(
+      subject, "small", {{"h", "v"}});
+  REQUIRE(ok_status == NATS_OK);
+
+  client.unsubscribe();
+  client.disconnect();
+}
+
+TEST_CASE("L2Worker: an oversized NATS reply is dropped without stalling the worker",
+          "[nats-live]") {
+  // End-to-end payload-exceeded reproduction: the backend returns a 2 MiB
+  // response, the test nats-server caps payloads at 1 MiB, so the worker's
+  // reply can never fit. The worker must drop it (NATS_MAX_PAYLOAD path,
+  // no retry, no torn connection) and keep serving subsequent requests —
+  // exactly what the prod incident (worker wedged on Maximum Payload Exceeded)
+  // demands.
+  NatsServer server;
+  server.start_live();
+
+  L2BackendServer const backend;
+  const json urls = json::array({backend.api_url()});
+  const std::string subject = unique_subject("l2w.bigreply");
+  const EnvMapGuard env(
+      live_worker_env(server.port(), subject, urls.dump()));
+  AppContext ctx;
+  attach_tracer(ctx);
+  L2Worker worker(ctx);
+
+  REQUIRE(worker.is_nats_connected());
+  WorkerRunner const runner(worker);
+
+  NatsClient test_client(live_nats_cfg(subject, server.port()));
+  REQUIRE(test_client.connect());
+
+  // First a normal request to make sure the worker is serving at all.
+  const auto send = [&test_client, &subject](const std::string &id,
+                                             const std::string &path)
+      -> std::string {
+    const std::string request = make_worker_request(id, path).dump();
+    std::string reply;
+    REQUIRE(wait_for_condition(
+        [&test_client, &subject, &request, &reply]() {
+          if (const auto r = test_client.request(subject, request, 1000)) {
+            if (!r->empty()) {
+              reply = *r;
+              return true;
+            }
+          }
+          return false;
+        },
+        12000));
+    return reply;
+  };
+
+  // The oversized request: the worker gets a 2 MiB body back and must drop it.
+  const std::string big_reply = send("big-req-1", "/api/big");
+  // The reply is absent/empty because it never fit into NATS. It must NOT have
+  // wedged the worker: a small follow-up request still gets a real reply.
+  const std::string ok_reply = send("small-req-2", "/api/value");
+  REQUIRE_FALSE(ok_reply.empty());
+
+  const json ok_envelope = json::parse(ok_reply);
+  REQUIRE(ok_envelope[NatsResponseContract::kStatus] == 200);
+  // The small reply is present, proving the worker kept serving after the
+  // oversized reply was rejected.
+  REQUIRE_FALSE(ok_envelope[NatsResponseContract::kBody].get<std::string>().empty());
+
+  (void)big_reply;
+  test_client.unsubscribe();
+  test_client.disconnect();
 }
 
 TEST_CASE("L2Worker: reconnects and keeps serving after the broker restarts",

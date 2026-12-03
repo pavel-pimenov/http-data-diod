@@ -133,6 +133,15 @@ public:
   bool publish_with_headers(std::string_view subject, std::string_view data,
                             const NatsHeaders &headers);
 
+  // Publish and expose the raw NATS status code. Unlike publish(), this does
+  // NOT mark the connection disconnected on failure (a rejected oversized
+  // payload must not tear down a healthy connection); the caller inspects the
+  // status to distinguish NATS_MAX_PAYLOAD from connection-level errors.
+  natsStatus publish_status(std::string_view subject, std::string_view data);
+  natsStatus
+  publish_with_headers_status(std::string_view subject, std::string_view data,
+                              const NatsHeaders &headers);
+
   // Subscribe to subject with callback
   // Callback arguments: subject, data, reply_to
   bool subscribe(std::string_view subject, NatsMessageCallback callback,

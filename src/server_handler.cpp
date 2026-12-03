@@ -115,6 +115,17 @@ void ServerHandler::handle_post(const httplib::Request &req,
   }
   const int value = json_exp.transform([](const json &j) { return j.value("value", 0); }).value();
 
+  // Test-only oversized response: lets the payload-exceeded path be exercised
+  // end to end. `/test-big` returns a 2 MiB body regardless of the request, so
+  // with a 1 MiB max_payload the worker's NATS reply can never fit and must be
+  // dropped without stalling. Not reachable by any production route.
+  if (req.path == "/test-big") {
+    const std::string big(2u * 1024u * 1024u, 'x');
+    send_response_with_trace(req, res, json{{"data", big}},
+                             request_timing.start_us());
+    return;
+  }
+
   // Test-mode delay: sleep a random amount before replying so response order
   // diverges from request arrival order. Used by the correlation test to
   // exercise response mixing under concurrency.

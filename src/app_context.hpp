@@ -208,6 +208,10 @@ struct WorkerMetrics {
   // saturated pool drops excess tasks fast instead of stalling the broker read
   // loop; this counter makes those drops observable.
   prometheus::Counter &m_queue_rejected_total;
+  // NATS response publishes that failed (any natsStatus != NATS_OK), split by
+  // the failure class. NATS_MAX_PAYLOAD (an oversized response the broker
+  // refuses) is handled without retry and must not tear the connection down.
+  prometheus::Family<prometheus::Counter> &m_nats_publish_errors_total;
   // Workers of the thread pool currently executing a task: the real load of
   // the pool (the queue depth alone does not say whether the workers are busy).
   prometheus::Gauge &m_active_workers;

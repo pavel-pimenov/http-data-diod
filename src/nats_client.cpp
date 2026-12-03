@@ -735,6 +735,34 @@ bool NatsClient::publish(std::string_view subject, std::string_view data) {
   return true;
 }
 
+natsStatus NatsClient::publish_status(std::string_view subject,
+                                      std::string_view data) {
+  if (!ensure_connected()) {
+    return NATS_NO_SERVER;
+  }
+  natsConnection *conn = acquire_connection("publish_status");
+  if (!conn) {
+    return NATS_NO_SERVER;
+  }
+  const std::string subject_str(subject);
+  const std::string data_str(data);
+  return natsConnection_PublishString(conn, subject_str.c_str(),
+                                      data_str.c_str());
+}
+
+natsStatus NatsClient::publish_with_headers_status(
+    std::string_view subject, std::string_view data,
+    const NatsHeaders &headers) {
+  const auto prepared = prepare_message_with_headers(
+      subject, data, headers, "publish_with_headers_status", "message");
+  if (!prepared) {
+    return NATS_NO_SERVER;
+  }
+  const natsStatus s = natsConnection_PublishMsg(prepared->m_conn, prepared->m_msg);
+  natsMsg_Destroy(prepared->m_msg);
+  return s;
+}
+
 bool NatsClient::subscribe(std::string_view subject,
                            NatsMessageCallback callback,
                            std::string_view queue_group) {

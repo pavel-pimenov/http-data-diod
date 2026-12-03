@@ -3104,7 +3104,10 @@ def create_worker_dashboard() -> Dict:
             # Отклонённые задачи: ненулевой темп означает переполнение
             # очереди пула воркера (delivery thread не блокируется, см.
             # try_enqueue).
-            {"expr": 'rate(l2_worker_queue_rejected_total{host=~"${vm:regex}"}[1m])', "legendFormat": "отклонено/с", "refId": "C"}  # noqa: E501
+            {"expr": 'rate(l2_worker_queue_rejected_total{host=~"${vm:regex}"}[1m])', "legendFormat": "отклонено/с", "refId": "C"},  # noqa: E501
+            # Публикации, отклонённые брокером как слишком большие: рост —
+            # сигнал, что ответы превышают max_payload NATS и их нужно сжать.
+            {"expr": 'sum(rate(l2_worker_nats_publish_errors_total{status="max_payload",host=~"${vm:regex}"}[1m]))', "legendFormat": "max_payload/с", "refId": "D"}  # noqa: E501
         ]
     ))
 

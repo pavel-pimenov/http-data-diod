@@ -106,6 +106,7 @@ CATALOG = [
     "l2_worker_queue_size",
     "l2_worker_queue_capacity",
     "l2_worker_queue_rejected_total",
+    "l2_worker_nats_publish_errors_total",
     "l2_worker_active_workers",
     "l2_worker_nats_connected",
     "l2_worker_health_ready",

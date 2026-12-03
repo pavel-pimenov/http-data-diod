@@ -217,6 +217,17 @@ groups:
           description: "Воркер отклонил задачи из-за полной очереди пула: {{ $value }}/с. Очередь пула воркера (l2_worker_queue_size против l2_worker_queue_capacity) исчерпана; избыточные задачи получают 503, чтобы не блокировать NATS delivery thread."
           runbook: "README.md → «Алерты (оповещения)»: смотрите l2_worker_active_workers и l2_worker_l2_call_duration_seconds — пул занят медленными L2/ODS-вызовами; увеличьте L2_WORKER_THREADS/L2_WORKER_QUEUE_SIZE или ускорьте downstream."
 
+      - alert: L2WorkerNatsPublishMaxPayload
+        expr: sum(rate(l2_worker_nats_publish_errors_total{status="max_payload"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: worker
+        annotations:
+          summary: "Воркер отклоняет ответы, превышающие max_payload NATS"
+          description: "Ответы воркера не помещаются в max_payload NATS ({{ $value }}/с, status=max_payload). Они отклоняются без retry и не рвут соединение, но клиент их не получает."
+          runbook: "README.md → «Алерты (оповещения)»: поднимите max_payload прод-NATS (в репо nats/nats.conf = 16MiB) и/или добавьте сжатие ответов воркера перед публикацией в NATS."
+
       - alert: L2WorkerCircuitBreakerOpen
         expr: max(l2_worker_circuit_breaker_state) == 1
         for: 5m
