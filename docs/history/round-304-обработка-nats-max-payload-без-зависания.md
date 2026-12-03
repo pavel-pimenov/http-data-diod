@@ -41,6 +41,13 @@
 
 `src/server_handler.cpp`, `handle_post`: `/test-big` возвращает 2 MiB body — для эмуляции payload-exceeded end-to-end. Не доступен ни одним продакшен-маршрутом.
 
+### 6. Русификация дашбордов Grafana
+
+`scripts/generate-grafana-dashboards.py`: переведены на русский и сделаны понятнее легенды и заголовки панелей:
+- легенды: `queue`→«задач в очереди», `capacity`→«ёмкость очереди», `ready`→«готов», `in-flight`→«в обработке», `enqueued/s`→«принято задач/с», `rejected/s`→«отклонено/с», `HIT/с`→«попадание в кеш/с», `MISS/с`→«промах кеша/с», `wait p99`→«ожидание в очереди, p99», `poll p99`→«ожидание NATS, p99», `attempts/req`→«попыток на запрос», `drain, c`→«время дренажа, с», `healthy`→«здоров»;
+- новая серия метрики `l2_worker_nats_publish_errors_total{status="max_payload"}` в панели «Очередь воркера» — легенда «сброшено ответов (больше max_payload)/с»;
+- заголовки: `Task queue wait (proxy)`→«Ожидание в очереди задач (прокси)», `Task queue (enqueued/rejected)`→«Очередь задач (принято/отклонено)», `Task queue depth (proxy)`→«Глубина очереди задач (прокси)», `NATS poll attempt duration`→«Длительность попытки запроса NATS», `NATS poll retry wait`→«Пауза перед повтором запроса NATS», `Per-IP отслеживаемые IP`→«Отслеживаемые IP».
+
 ### 5. Тесты (`src/test_nats_live.cpp`)
 
 - `NatsClient: oversized publish returns NATS_MAX_PAYLOAD and keeps the connection alive`: тестовый nats-server (стоковый max_payload 1 MiB) отклоняет 2 MiB publish через `publish_with_headers_status` → `NATS_MAX_PAYLOAD`, после чего маленький publish успешен (соединение живо).

@@ -2007,8 +2007,8 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=24, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_response_cache_hits_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "HIT/с", "refId": "A"},  # noqa: E501
-            {"expr": "rate(l2_proxy_response_cache_misses_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "MISS/с", "refId": "B"}  # noqa: E501
+            {"expr": "rate(l2_proxy_response_cache_hits_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "попадание в кеш/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_proxy_response_cache_misses_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "промах кеша/с", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2065,7 +2065,7 @@ def create_proxy_dashboard() -> Dict:
         x=16, y=y, w=8, h=8,
         unit="reqps",
         targets=[
-            {"expr": "rate(l2_proxy_duplicate_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "NATS re-send/с", "refId": "A"},  # noqa: E501
+            {"expr": "rate(l2_proxy_duplicate_requests_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "повторная отправка NATS/с", "refId": "A"},  # noqa: E501
             {"expr": "rate(l2_proxy_duplicate_posts_detected_total{host=~\"${vm:regex}\"}[1m])", "legendFormat": "Дубл. POST-тела/с", "refId": "B"}  # noqa: E501
         ]
     ))
@@ -2219,13 +2219,13 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=6, h=8,
         unit="short",
         targets=[
-            {"expr": 'sum(rate(l2_proxy_nats_poll_attempts_total{host=~"${vm:regex}"}[5m])) / clamp_min(sum(rate(l2_proxy_nats_requests_total{host=~"${vm:regex}"}[5m])), 0.0001)', "legendFormat": "attempts/req", "refId": "A"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_nats_poll_attempts_total{host=~"${vm:regex}"}[5m])) / clamp_min(sum(rate(l2_proxy_nats_requests_total{host=~"${vm:regex}"}[5m])), 0.0001)', "legendFormat": "попыток на запрос", "refId": "A"}  # noqa: E501
         ]
     ))
 
     # Panel 82: NATS poll attempt duration
     panels.append(create_timeseries_panel(
-        title="NATS poll attempt duration",
+        title="Длительность попытки запроса NATS",
         id=82,
         x=6, y=y, w=6, h=8,
         unit="s",
@@ -2238,7 +2238,7 @@ def create_proxy_dashboard() -> Dict:
 
     # Panel 83: NATS poll retry wait
     panels.append(create_timeseries_panel(
-        title="NATS poll retry wait",
+        title="Пауза перед повтором запроса NATS",
         id=83,
         x=12, y=y, w=6, h=8,
         unit="s",
@@ -2250,7 +2250,7 @@ def create_proxy_dashboard() -> Dict:
 
     # Panel 84: Task queue wait
     panels.append(create_timeseries_panel(
-        title="Task queue wait (proxy)",
+        title="Ожидание в очереди задач (прокси)",
         id=84,
         x=18, y=y, w=6, h=8,
         unit="s",
@@ -2264,38 +2264,42 @@ def create_proxy_dashboard() -> Dict:
 
     # Panel 85: Task queue counters
     panels.append(create_timeseries_panel(
-        title="Task queue (enqueued/rejected)",
+        title="Очередь задач (принято/отклонено)",
         id=85,
         x=0, y=y, w=12, h=8,
         unit="reqps",
         targets=[
-            {"expr": 'sum(rate(l2_proxy_task_queue_enqueued_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "enqueued/s", "refId": "A"},  # noqa: E501
-            {"expr": 'sum(rate(l2_proxy_task_queue_rejected_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "rejected/s", "refId": "B"}  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_task_queue_enqueued_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "принято задач/с", "refId": "A"},  # noqa: E501
+            {"expr": 'sum(rate(l2_proxy_task_queue_rejected_total{host=~"${vm:regex}"}[1m]))', "legendFormat": "отклонено/с", "refId": "B"}  # noqa: E501
         ]
     ))
 
     # Panel 86: Task queue depth
     panels.append(create_timeseries_panel(
-        title="Task queue: ожидание vs обработка",
+        title="Очередь задач: ожидание vs обработка",
         id=86,
         x=12, y=y, w=12, h=8,
         unit="s",
         targets=[
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "wait p99", "refId": "A"},  # noqa: E501
-            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "poll p99", "refId": "B"}  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_task_queue_wait_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "ожидание в очереди, p99", "refId": "A"},  # noqa: E501
+            {"expr": 'histogram_quantile(0.99, sum(rate(l2_proxy_nats_poll_attempt_duration_seconds_bucket{host=~"${vm:regex}"}[5m])) by (le))', "legendFormat": "ожидание NATS, p99", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
 
     # Panel 87: Task queue depth vs capacity
     panels.append(create_timeseries_panel(
-        title="Task queue depth (proxy)",
+        title="Глубина очереди задач (прокси)",
         id=87,
         x=0, y=y, w=12, h=8,
         unit="short",
         targets=[
-            {"expr": 'l2_proxy_task_queue_size{host=~"${vm:regex}"}', "legendFormat": "depth", "refId": "A"},  # noqa: E501
-            {"expr": 'l2_proxy_task_queue_capacity{host=~"${vm:regex}"}', "legendFormat": "capacity", "refId": "B"}  # noqa: E501
+            # Глубина очереди задач прокси: сколько принятых соединений ждут
+            # свободного воркер-потока.
+            {"expr": 'l2_proxy_task_queue_size{host=~"${vm:regex}"}', "legendFormat": "задач в очереди", "refId": "A"},  # noqa: E501
+            # Ёмкость той же очереди: предел, за которым новые соединения
+            # отклоняются.
+            {"expr": 'l2_proxy_task_queue_capacity{host=~"${vm:regex}"}', "legendFormat": "ёмкость очереди", "refId": "B"}  # noqa: E501
         ]
     ))
     y += 8
@@ -2401,7 +2405,7 @@ def create_proxy_dashboard() -> Dict:
 
     # Panel 64: Per-IP Tracked IPs
     panels.append(create_timeseries_panel(
-        title="Per-IP отслеживаемые IP",
+        title="Отслеживаемые IP",
         id=64,
         x=18, y=y, w=6, h=8,
         unit="short",
@@ -2546,7 +2550,7 @@ def create_proxy_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_proxy_in_flight_requests{host=~\"${vm:regex}\"}", "legendFormat": "in-flight", "refId": "A"}  # noqa: E501
+            {"expr": "l2_proxy_in_flight_requests{host=~\"${vm:regex}\"}", "legendFormat": "в обработке", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -2582,7 +2586,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_proxy_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"},  # noqa: E501
+            {"expr": "l2_proxy_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "готов", "refId": "A"},  # noqa: E501
             # Почему сервис отвечал «не готов»: причина видна только в теле
             # /health/ready и в логе.
             {"expr": "sum by (reason) (rate(l2_proxy_not_ready_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "B"},  # noqa: E501
@@ -3083,7 +3087,7 @@ def create_worker_dashboard() -> Dict:
         x=0, y=y, w=8, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_worker_in_flight_requests{host=~\"${vm:regex}\"}", "legendFormat": "in-flight", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_in_flight_requests{host=~\"${vm:regex}\"}", "legendFormat": "в обработке", "refId": "A"}  # noqa: E501
         ]
     ))
 
@@ -3094,20 +3098,23 @@ def create_worker_dashboard() -> Dict:
         x=8, y=y, w=8, h=8,
         unit="short",
         targets=[
-            {"expr": "l2_worker_queue_size{host=~\"${vm:regex}\"}", "legendFormat": "queue", "refId": "A"},  # noqa: E501
+            # Глубина очереди пула воркера: сколько задач ждут свободного
+            # потока.
+            {"expr": "l2_worker_queue_size{host=~\"${vm:regex}\"}", "legendFormat": "задач в очереди", "refId": "A"},  # noqa: E501
             # Занятые воркеры: глубина очереди сама по себе не говорит,
             # работают ли пулы.
             {"expr": "l2_worker_active_workers{host=~\"${vm:regex}\"}", "legendFormat": "занято воркеров", "refId": "B"},  # noqa: E501
             # Знаменатель насыщения: без ёмкости глубина очереди ничего не
             # говорит о том, близко ли пул к пределу.
-            {"expr": "l2_worker_queue_capacity{host=~\"${vm:regex}\"}", "legendFormat": "capacity", "refId": "B"},  # noqa: E501
+            {"expr": "l2_worker_queue_capacity{host=~\"${vm:regex}\"}", "legendFormat": "ёмкость очереди", "refId": "B"},  # noqa: E501
             # Отклонённые задачи: ненулевой темп означает переполнение
             # очереди пула воркера (delivery thread не блокируется, см.
             # try_enqueue).
-            {"expr": 'rate(l2_worker_queue_rejected_total{host=~"${vm:regex}"}[1m])', "legendFormat": "отклонено/с", "refId": "C"},  # noqa: E501
-            # Публикации, отклонённые брокером как слишком большие: рост —
-            # сигнал, что ответы превышают max_payload NATS и их нужно сжать.
-            {"expr": 'sum(rate(l2_worker_nats_publish_errors_total{status="max_payload",host=~"${vm:regex}"}[1m]))', "legendFormat": "max_payload/с", "refId": "D"}  # noqa: E501
+            {"expr": 'rate(l2_worker_queue_rejected_total{host=~"${vm:regex}"}[1m])', "legendFormat": "отклонено задач/с", "refId": "C"},  # noqa: E501
+            # Ответы, сброшенные потому, что не помещаются в max_payload NATS:
+            # рост — сигнал, что ответы превышают лимит брокера и их нужно
+            # сжать (воркер не вешается, но клиент ответ не получает).
+            {"expr": 'sum(rate(l2_worker_nats_publish_errors_total{status="max_payload",host=~"${vm:regex}"}[1m]))', "legendFormat": "сброшено ответов (больше max_payload)/с", "refId": "D"}  # noqa: E501
         ]
     ))
 
@@ -3144,7 +3151,7 @@ def create_worker_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_worker_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"},  # noqa: E501
+            {"expr": "l2_worker_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "готов", "refId": "A"},  # noqa: E501
             {"expr": "sum by (reason) (rate(l2_worker_not_ready_total{host=~\"${vm:regex}\"}[5m]))", "legendFormat": "{{reason}}", "refId": "B"},  # noqa: E501
         ]
     ))
@@ -3157,7 +3164,7 @@ def create_worker_dashboard() -> Dict:
         x=8, y=y, w=8, h=8,
         unit="s",
         targets=[
-            {"expr": "l2_worker_graceful_shutdown_seconds{host=~\"${vm:regex}\"}", "legendFormat": "drain, c", "refId": "A"}  # noqa: E501
+            {"expr": "l2_worker_graceful_shutdown_seconds{host=~\"${vm:regex}\"}", "legendFormat": "время дренажа, с", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3322,7 +3329,7 @@ def create_server_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_server_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "ready", "refId": "A"}  # noqa: E501
+            {"expr": "l2_server_health_ready{host=~\"${vm:regex}\"}", "legendFormat": "готов", "refId": "A"}  # noqa: E501
         ]
     ))
     y += 8
@@ -3359,7 +3366,7 @@ def create_spider_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "l2_spider_healthy{host=~\"${vm:regex}\"}", "legendFormat": "healthy", "refId": "A"}  # noqa: E501
+            {"expr": "l2_spider_healthy{host=~\"${vm:regex}\"}", "legendFormat": "здоров", "refId": "A"}  # noqa: E501
         ]
     ))
 
