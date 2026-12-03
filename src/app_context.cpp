@@ -542,6 +542,11 @@ void AppContext::init_worker_metrics() {
           "l2_worker_nats_compressed_responses_total",
           "Total number of NATS worker responses compressed (payload exceeded "
           "the compression threshold and shrank)"),
+      reg_worker.histogram(
+          "l2_worker_nats_compression_ratio",
+          "Compression ratio (compressed/original size) of actually-compressed "
+          "NATS worker responses (0.1 = shrunk to 10%, 1.0 = no gain)",
+          histogram_buckets::g_buckets.m_ratio_0_to_1),
       reg_worker.gauge(
           "l2_worker_active_workers",
           "Worker thread-pool workers currently executing a task"),

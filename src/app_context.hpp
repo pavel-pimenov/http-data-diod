@@ -216,6 +216,10 @@ struct WorkerMetrics {
   // threshold and compression produced a smaller body). Lets observability see
   // how much the compression feature is engaged.
   prometheus::Counter &m_nats_compressed_responses_total;
+  // Compression ratio (compressed/original size) of actually-compressed NATS
+  // worker responses: 0.1 = payload shrunk to 10%, 1.0 = no gain. Shows how
+  // effective compression is on the traffic it is applied to.
+  prometheus::Histogram &m_nats_compression_ratio;
   // Workers of the thread pool currently executing a task: the real load of
   // the pool (the queue depth alone does not say whether the workers are busy).
   prometheus::Gauge &m_active_workers;

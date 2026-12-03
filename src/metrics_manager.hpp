@@ -32,6 +32,10 @@ inline constexpr auto g_size_100b_to_5mb = std::to_array<double>(
 inline constexpr auto g_latency_100us_to_1s = std::to_array<double>({
     0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01,
     0.025, 0.05, 0.1, 0.25, 0.5, 1.0});
+// Compression ratio (compressed_size / original_size), 0..1: how much a
+// payload shrunk. Bounds every 0.1 so 0.1 = 10% of original, 1.0 = no gain.
+inline constexpr auto g_ratio_0_to_1 = std::to_array<double>(
+    {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0});
 
 // Histogram bucket bounds grouped in one struct so the related latency/size
 // tables stay together and are exposed through a single global instance.
@@ -41,10 +45,11 @@ struct Buckets {
   std::array<double, g_latency_5ms_to_10s.size()> m_latency_5ms_to_10s;
   std::array<double, g_size_100b_to_5mb.size()> m_size_100b_to_5mb;
   std::array<double, g_latency_100us_to_1s.size()> m_latency_100us_to_1s;
+  std::array<double, g_ratio_0_to_1.size()> m_ratio_0_to_1;
 };
 inline constexpr Buckets g_buckets = {g_latency_ms_to_5s, g_latency_ms_to_10s,
                                       g_latency_5ms_to_10s, g_size_100b_to_5mb,
-                                      g_latency_100us_to_1s};
+                                      g_latency_100us_to_1s, g_ratio_0_to_1};
 } // namespace histogram_buckets
 
 // Histogram families need the bucket bounds on every Family::Add call (the

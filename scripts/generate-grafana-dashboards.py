@@ -3117,7 +3117,10 @@ def create_worker_dashboard() -> Dict:
             {"expr": 'sum(rate(l2_worker_nats_publish_errors_total{status="max_payload",host=~"${vm:regex}"}[1m]))', "legendFormat": "сброшено ответов (больше max_payload)/с", "refId": "D"},  # noqa: E501
             # Реально сжатые ответы воркера (NATS_COMPRESSION включена и payload
             # превысил порог): показывает, насколько задействовано сжатие.
-            {"expr": 'rate(l2_worker_nats_compressed_responses_total{host=~"${vm:regex}"}[1m])', "legendFormat": "сжато ответов/с", "refId": "E"}  # noqa: E501
+            {"expr": 'rate(l2_worker_nats_compressed_responses_total{host=~"${vm:regex}"}[1m])', "legendFormat": "сжато ответов/с", "refId": "E"},  # noqa: E501
+            # Степень сжатия (сжатый/исходный размер) реально сжатых ответов:
+            # 0.1 = payload сжат до 10%, 1.0 = без выигрыша.
+            {"expr": 'histogram_quantile(0.5, sum(rate(l2_worker_nats_compression_ratio_bucket{host=~"${vm:regex}"}[1m])) by (le))', "legendFormat": "степень сжатия (p50)", "refId": "F"}  # noqa: E501
         ]
     ))
 

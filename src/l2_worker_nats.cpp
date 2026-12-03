@@ -566,6 +566,9 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
           std::string(nats_compression::to_label(algo));
       headers = &effective_headers;
       m_ctx.m_worker.m_metrics->m_nats_compressed_responses_total.Increment();
+      m_ctx.m_worker.m_metrics->m_nats_compression_ratio.Observe(
+          static_cast<double>(payload.size()) /
+          static_cast<double>(response_json.size()));
     } else {
       payload = response_json;
     }
