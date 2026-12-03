@@ -222,6 +222,11 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
              "must be > 0");
   check_rule(check, non_negative, cfg.m_worker.m_queue_size,
              "L2 worker queue size", "must be >= 0, 0 = auto");
+  check(one_of(cfg.m_worker.m_nats_compression,
+               {"none", "gzip", "zstd"}),
+        std::format("Invalid NATS_COMPRESSION: {} (must be 'none', 'gzip' or "
+                    "'zstd')",
+                    cfg.m_worker.m_nats_compression));
   check_rule(check, non_negative, cfg.m_proxy.m_max_retries, "max retries",
              "must be >= 0");
   check_rule(check, non_negative, cfg.m_proxy.m_max_queued_requests,
@@ -550,6 +555,11 @@ void Config::load_server_timeout_config() {
   m_worker.m_threads = get_env_int("L2_WORKER_THREADS", m_worker.m_threads);
   m_worker.m_queue_size =
       get_env_int("L2_WORKER_QUEUE_SIZE", m_worker.m_queue_size);
+  m_worker.m_nats_compression =
+      get_env_string("NATS_COMPRESSION", m_worker.m_nats_compression);
+  m_worker.m_nats_compression_threshold = static_cast<size_t>(get_env_int(
+      "NATS_COMPRESSION_THRESHOLD",
+      static_cast<int>(m_worker.m_nats_compression_threshold)));
   m_proxy.m_max_retries = get_env_int("MAX_RETRIES", m_proxy.m_max_retries);
   m_proxy.m_threads =
       get_env_int("L2_PROXY_THREADS", m_proxy.m_threads);

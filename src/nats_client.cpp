@@ -1,6 +1,7 @@
 #include "nats_client.hpp"
 #include "json_utils.hpp"
 #include "logger.hpp"
+#include "nats_compression.hpp"
 #include <array>
 #include <atomic>
 #include <algorithm>
@@ -691,6 +692,27 @@ NatsClient::request_impl(std::string_view subject, std::string_view data,
     s = natsMsgHeader_Get(reply, key.c_str(), &value);
     if (s == NATS_OK && value) {
       result.m_headers[key] = value;
+    }
+  }
+
+  // Decompress a worker reply advertised as compressed via the X-Compression
+  // header (set by L2Worker::send_nats_response_impl when NATS_COMPRESSION is
+  // enabled and the payload exceeded the threshold).
+  if (!result.m_data.empty()) {
+    const char *compression = nullptr;
+    s = natsMsgHeader_Get(reply, NatsContract::kCompressionHeader,
+                          &compression);
+    if (s == NATS_OK && compression) {
+      const auto algo = nats_compression::from_string(compression);
+      if (algo != nats_compression::Algorithm::kNone) {
+        try {
+          result.m_data =
+              nats_compression::decompress(algo, result.m_data);
+        } catch (const std::exception &e) {
+          Logger::warn("Failed to decompress NATS reply for subject '{}': {}",
+                       subject, e.what());
+        }
+      }
     }
   }
 

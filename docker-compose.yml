@@ -744,6 +744,9 @@ services:
       - HTTP_TIMEOUT_SECONDS=10
       - L2_WORKER_THREADS=${L2_WORKER_THREADS:-256}
       - L2_WORKER_QUEUE_SIZE=${L2_WORKER_QUEUE_SIZE:-0}
+      # NATS worker response compression: none|gzip|zstd + min payload size (bytes)
+      - NATS_COMPRESSION=${NATS_COMPRESSION:-none}
+      - NATS_COMPRESSION_THRESHOLD=${NATS_COMPRESSION_THRESHOLD:-256}
       - MAX_RETRIES=1
       # Dedup cache for duplicate NATS requests (DEDUP_ENABLED=true enables at-most-once L2)
       - DEDUP_ENABLED=${DEDUP_ENABLED:-true}

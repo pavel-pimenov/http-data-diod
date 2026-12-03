@@ -538,6 +538,10 @@ void AppContext::init_worker_metrics() {
           "l2_worker_nats_publish_errors_total",
           "NATS response publish failures by class (status label: "
           "max_payload/other)"),
+      reg_worker.counter(
+          "l2_worker_nats_compressed_responses_total",
+          "Total number of NATS worker responses compressed (payload exceeded "
+          "the compression threshold and shrank)"),
       reg_worker.gauge(
           "l2_worker_active_workers",
           "Worker thread-pool workers currently executing a task"),
@@ -591,6 +595,15 @@ void AppContext::init_worker_metrics() {
   auto &retries = m_worker.m_metrics->m_retries_total;
   for (const char *outcome : g_worker_retry_outcomes) {
     retries.Add({{"outcome", outcome}});
+  }
+
+  // NATS publish failures split by class: the family must exist before the
+  // first failed publish (a healthy worker publishes without errors), otherwise
+  // it would not be exported at all.
+  auto &nats_publish_errors =
+      m_worker.m_metrics->m_nats_publish_errors_total;
+  for (const char *status : {"max_payload", "other"}) {
+    nats_publish_errors.Add({{"status", status}});
   }
 
   // The per-backend latency family needs the bucket bounds on every Add()

@@ -137,6 +137,7 @@ set(OpenSSL_USE_STATIC_LIBS OFF)
 find_package(OpenSSL REQUIRED)
 
 find_package(ZLIB REQUIRED)
+find_package(zstd REQUIRED)
 find_package(Threads REQUIRED)
 
 # ------------------- Built-in prometheus-cpp (vendored sources) -------------------
@@ -338,6 +339,7 @@ target_link_libraries(l2-proxy PRIVATE
     prometheus-cpp::core
     pthread
     ZLIB::ZLIB
+    zstd::libzstd_shared
     spdlog::spdlog_header_only
     PostgreSQL::PostgreSQL
 )
@@ -432,6 +434,7 @@ if(BUILD_TESTS)
         test_sentry_client.cpp
         test_trace_logger.cpp
         test_async_sender_queue.cpp
+        test_nats_compression.cpp
         test_crash_utils.cpp
         test_app_context.cpp
         test_proxy_handlers.cpp
@@ -510,6 +513,7 @@ if(BUILD_TESTS)
         OpenSSL::SSL
         OpenSSL::Crypto
         ZLIB::ZLIB
+        zstd::libzstd_shared
         PostgreSQL::PostgreSQL
         ${NATS_C_LIBRARY}
     )

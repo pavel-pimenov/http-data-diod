@@ -10,6 +10,7 @@
 #include "logger.hpp"
 #include "metrics_manager.hpp"
 #include "nats_client.hpp"
+#include "nats_compression.hpp"
 #include "prometheus/gauge.h"
 #include "prometheus/family.h"
 #include "prometheus/counter.h"
@@ -542,13 +543,43 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
     return;
   }
 
+  // Optional payload compression: enabled by NATS_COMPRESSION and only applied
+  // when the payload exceeds the configured threshold. The compression
+  // algorithm is advertised via the X-Compression header so the consumer can
+  // decode it.
+  const auto algo =
+      nats_compression::from_string(m_ctx.m_config.m_worker.m_nats_compression);
+  std::string payload = response_json;
+  NatsHeaders effective_headers;
+  if (algo != nats_compression::Algorithm::kNone &&
+      response_json.size() >= m_ctx.m_config.m_worker.m_nats_compression_threshold) {
+    try {
+      payload = nats_compression::compress(algo, response_json);
+    } catch (const std::exception &e) {
+      Logger::warn("NATS response compression skipped for '{}': {}", reply_to,
+                   e.what());
+      payload = response_json;
+    }
+    if (payload.size() < response_json.size()) {
+      effective_headers = headers ? *headers : NatsHeaders{};
+      effective_headers[NatsContract::kCompressionHeader] =
+          std::string(nats_compression::to_label(algo));
+      headers = &effective_headers;
+      m_ctx.m_worker.m_metrics->m_nats_compressed_responses_total.Increment();
+    } else {
+      payload = response_json;
+    }
+  }
+
+  const std::string &send_payload = payload;
+
   natsStatus status = NATS_OK;
   try {
     status = headers
                  ? m_clients.m_nats_client->publish_with_headers_status(
-                       reply_to, response_json, *headers)
+                       reply_to, send_payload, *headers)
                  : m_clients.m_nats_client->publish_status(reply_to,
-                                                           response_json);
+                                                           send_payload);
   } catch (const std::exception &e) {
     Logger::error("NATS publish to '{}' threw: {}", reply_to, e.what());
     m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
@@ -559,7 +590,7 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
 
   if (status == NATS_OK) {
     Logger::debug("NATS response sent to: {}, size: {}", reply_to,
-                  response_json.size());
+                  send_payload.size());
     return;
   }
 
@@ -572,7 +603,7 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
     Logger::error(
         "NATS response rejected: payload exceeds the broker max_payload "
         "limit, dropping message (reply_to={}, size={})",
-        reply_to, response_json.size());
+        reply_to, send_payload.size());
     m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
         .Add({{"status", "max_payload"}})
         .Increment();
@@ -583,19 +614,19 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
   for (int attempt = 0; attempt < kSendMaxRetries; ++attempt) {
     status = headers
                  ? m_clients.m_nats_client->publish_with_headers_status(
-                       reply_to, response_json, *headers)
+                       reply_to, send_payload, *headers)
                  : m_clients.m_nats_client->publish_status(reply_to,
-                                                           response_json);
+                                                           send_payload);
     if (status == NATS_OK) {
       Logger::debug("NATS response sent to: {}, size: {}", reply_to,
-                    response_json.size());
+                    send_payload.size());
       return;
     }
     if (status == NATS_MAX_PAYLOAD) {
       Logger::error(
           "NATS response rejected: payload exceeds the broker max_payload "
           "limit, dropping message (reply_to={}, size={})",
-          reply_to, response_json.size());
+          reply_to, send_payload.size());
       m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
           .Add({{"status", "max_payload"}})
           .Increment();

@@ -3114,7 +3114,10 @@ def create_worker_dashboard() -> Dict:
             # Ответы, сброшенные потому, что не помещаются в max_payload NATS:
             # рост — сигнал, что ответы превышают лимит брокера и их нужно
             # сжать (воркер не вешается, но клиент ответ не получает).
-            {"expr": 'sum(rate(l2_worker_nats_publish_errors_total{status="max_payload",host=~"${vm:regex}"}[1m]))', "legendFormat": "сброшено ответов (больше max_payload)/с", "refId": "D"}  # noqa: E501
+            {"expr": 'sum(rate(l2_worker_nats_publish_errors_total{status="max_payload",host=~"${vm:regex}"}[1m]))', "legendFormat": "сброшено ответов (больше max_payload)/с", "refId": "D"},  # noqa: E501
+            # Реально сжатые ответы воркера (NATS_COMPRESSION включена и payload
+            # превысил порог): показывает, насколько задействовано сжатие.
+            {"expr": 'rate(l2_worker_nats_compressed_responses_total{host=~"${vm:regex}"}[1m])', "legendFormat": "сжато ответов/с", "refId": "E"}  # noqa: E501
         ]
     ))
 

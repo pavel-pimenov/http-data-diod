@@ -297,6 +297,10 @@ public:
   struct Worker {
     int m_threads{128};
     int m_queue_size{0};
+    // NATS response compression: "none", "gzip" or "zstd".
+    std::string m_nats_compression{"none"};
+    // Minimum payload size (bytes) before compression is applied.
+    size_t m_nats_compression_threshold{256};
   };
 
   Ssl m_ssl;

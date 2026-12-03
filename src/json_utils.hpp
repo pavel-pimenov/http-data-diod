@@ -40,6 +40,9 @@ inline constexpr const char *kProxyTraceparent = "proxy_traceparent";
 inline constexpr const char *kTimestamp = "timestamp";
 // Custom NATS header linking the poll and consume spans.
 inline constexpr const char *kConsumeSpanIdHeader = "X-Consume-Span-Id";
+// Header indicating the worker response body is compressed with the given
+// algorithm ("gzip" / "zstd"). Absent when the payload was sent uncompressed.
+inline constexpr const char *kCompressionHeader = "X-Compression";
 } // namespace NatsContract
 
 // JSON keys of the worker->proxy response contract (write in l2_worker_nats,

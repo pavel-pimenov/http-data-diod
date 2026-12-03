@@ -73,9 +73,9 @@ ENV GIT_SHA=${GIT_SHA}
 # Install build dependencies (stable layer — rarely changes)
 # fmt and spdlog are vendored header-only (fmt/ and spdlog/ in the source
 # tree), so neither libfmt-dev nor libspdlog-dev are installed; the older apt
-# versions would otherwise override the vendored ones. libzstd-dev and
-# pkg-config are not referenced by the application or either CMake build (zstd
-# comes at link time from the libzstd1 runtime lib, pulled in by libssl3t64).
+# versions would otherwise override the vendored ones. libzstd-dev is required
+# for NATS response compression (NATS_COMPRESSION=zstd); pkg-config is not
+# referenced by the application or either CMake build.
 # libcli11-dev is gone: CLI11 was never included by any project source, so the
 # package only added download/install time to every build.
 # libgoogle-perftools-dev is NOT installed here: it is needed only by
@@ -89,6 +89,7 @@ RUN \
     ca-certificates \
     cmake \
     zlib1g-dev \
+    libzstd-dev \
     libssl-dev \
     libpq-dev \
     && apt-get clean

@@ -212,6 +212,10 @@ struct WorkerMetrics {
   // the failure class. NATS_MAX_PAYLOAD (an oversized response the broker
   // refuses) is handled without retry and must not tear the connection down.
   prometheus::Family<prometheus::Counter> &m_nats_publish_errors_total;
+  // NATS worker responses that were actually compressed (payload exceeded the
+  // threshold and compression produced a smaller body). Lets observability see
+  // how much the compression feature is engaged.
+  prometheus::Counter &m_nats_compressed_responses_total;
   // Workers of the thread pool currently executing a task: the real load of
   // the pool (the queue depth alone does not say whether the workers are busy).
   prometheus::Gauge &m_active_workers;
