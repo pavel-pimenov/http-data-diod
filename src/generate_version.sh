@@ -15,5 +15,5 @@ fi
 
 echo "#ifndef L2_PROXY_VERSION_H"
 echo "#define L2_PROXY_VERSION_H"
-echo "#define VERSION \"2.0.9-$SHA\""
+echo "#define VERSION \"2.0.11-$SHA\""
 echo "#endif"
