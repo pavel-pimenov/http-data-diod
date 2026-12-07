@@ -81,8 +81,14 @@ void CircuitBreaker::record_success() {
   }
 }
 
-void CircuitBreaker::record_failure() {
+void CircuitBreaker::record_failure(std::string reason) {
   const auto current_state = m_state.load();
+  // Remember the reason regardless of the state machine branch so the 503
+  // fast-fail body can surface the real upstream cause to clients.
+  {
+    std::lock_guard<std::mutex> lock(m_reason_mutex);
+    m_last_failure_reason = std::move(reason);
+  }
   if (current_state == State::HALF_OPEN) {
     // Atomically HALF_OPEN -> OPEN; a concurrent success that closes the
     // breaker first wins and this failure is dropped.
@@ -110,6 +116,11 @@ void CircuitBreaker::record_failure() {
   }
   // OPEN state: keep the original failure timestamp so late (in-flight)
   // requests that fail after the trip do not extend the open window.
+}
+
+std::string CircuitBreaker::last_failure_reason() const {
+  std::lock_guard<std::mutex> lock(m_reason_mutex);
+  return m_last_failure_reason;
 }
 
 std::string CircuitBreaker::state_name() const {

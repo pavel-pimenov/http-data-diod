@@ -467,6 +467,19 @@ TEST_CASE("L2Worker: retries, circuit breaker and failure handling",
     }
     const HttpResponse rejected = worker.call_l2_server("/dead/x", "{}");
     REQUIRE(rejected.m_status == 503);
+    // The 503 fast-fail body carries the upstream cause, the elapsed wait time,
+    // the number of attempts made, and the configured request timeout with the
+    // env parameter name so the client can tune it.
+    const json rejected_body = json::parse(rejected.m_body);
+    REQUIRE(rejected_body["error"].get<std::string>() ==
+            "circuit breaker open, service temporarily unavailable");
+    REQUIRE(rejected_body["url"].get<std::string>() == "/dead/x");
+    REQUIRE_FALSE(rejected_body["cause"].get<std::string>().empty());
+    REQUIRE(rejected_body["attempts_made"].get<int>() == 0);
+    REQUIRE(rejected_body["elapsed_ms"].get<double>() >= 0.0);
+    REQUIRE(rejected_body["request_timeout_seconds"].get<int>() > 0);
+    REQUIRE(rejected_body["timeout_param"].get<std::string>() ==
+            "HTTP_TIMEOUT_SECONDS");
 
     // Empty URL list is reported as a misconfiguration, not as an arbitrary
     // address violation.

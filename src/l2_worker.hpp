@@ -132,6 +132,13 @@ private:
       const std::string &url, const std::string &query, const std::string &body,
       const std::string &traceparent, const httplib::Headers &forwarded_headers,
       const std::string &method, int &final_attempt);
+  // Builds a 503 fast-fail body when the circuit breaker is OPEN: surfaces the
+  // upstream cause, elapsed wait time, the number of attempts made, and the
+  // configured request timeout (with the env parameter name) so the client can
+  // tune it.
+  HttpResponse build_circuit_breaker_rejection(const std::string &url,
+                                               int attempts_made,
+                                               uint64_t elapsed_us) const;
   void record_l2_call_metrics(uint64_t start_us) const;
   void metrics_ticker_loop(const std::stop_token &st);
   // Samples the thread-pool queue depth into the worker queue-size gauge.

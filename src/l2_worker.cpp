@@ -361,15 +361,15 @@ HttpResponse L2Worker::execute_l2_call_with_retry(
     const std::string &url, const std::string &query, const std::string &body,
     const std::string &traceparent, const httplib::Headers &forwarded_headers,
     const std::string &method, int &final_attempt) {
+  const uint64_t start_us = get_current_timestamp_us();
   // Check circuit breaker before attempting calls
   if (!m_circuit_breaker.allow_request()) {
+    const uint64_t elapsed_us = get_current_timestamp_us() - start_us;
     Logger::warn(
         "L2 server circuit breaker is OPEN for url={}, rejecting request "
         "(state={})",
         url, m_circuit_breaker.state_name());
-    return make_error_response(
-        http_status::kServiceUnavailable,
-        "L2 server circuit breaker open, service temporarily unavailable");
+    return build_circuit_breaker_rejection(url, 0, elapsed_us);
   }
 
   const int max_retries = m_ctx.m_config.m_proxy.m_max_retries;
@@ -433,7 +433,8 @@ HttpResponse L2Worker::execute_l2_call_with_retry(
           http_code < http_status::kRedirectMax) {
         m_circuit_breaker.record_success();
       } else {
-        m_circuit_breaker.record_failure();
+        m_circuit_breaker.record_failure(
+            std::format("upstream returned HTTP {} for url {}", http_code, url));
       }
       return http_response;
     } catch (const std::runtime_error &e) {
@@ -464,11 +465,41 @@ HttpResponse L2Worker::execute_l2_call_with_retry(
     }
   }
 
-  m_circuit_breaker.record_failure();
+  m_circuit_breaker.record_failure(
+      std::format("exhausted {} retries calling url {}: {}", max_retries, url,
+                  last_error.what()));
   return make_error_response(
       http_status::kInternalServerError,
       std::format("Failed to call L2 server ( url: {} ) after {} attempts: {}",
                   url, max_retries, last_error.what()));
+}
+
+HttpResponse L2Worker::build_circuit_breaker_rejection(
+    const std::string &url, int attempts_made, uint64_t elapsed_us) const {
+  const auto &proxy = m_ctx.m_config.m_proxy;
+  const int timeout_seconds = proxy.m_http_timeout_seconds;
+  const int max_retries = proxy.m_max_retries;
+  const std::string cause = m_circuit_breaker.last_failure_reason();
+  const double elapsed_ms = static_cast<double>(elapsed_us) / 1000.0;
+
+  nlohmann::json body;
+  body["error"] = "circuit breaker open, service temporarily unavailable";
+  body["url"] = url;
+  if (!cause.empty()) {
+    body["cause"] = cause;
+  }
+  body["attempts_made"] = attempts_made;
+  body["elapsed_ms"] = elapsed_ms;
+  body["request_timeout_seconds"] = timeout_seconds;
+  body["timeout_param"] = "HTTP_TIMEOUT_SECONDS";
+  body["max_retries"] = max_retries;
+
+  Logger::warn(
+      "Circuit breaker rejection: url={} cause={} attempts={} elapsed_ms={:.1f} "
+      "timeout={}s (HTTP_TIMEOUT_SECONDS) retries={}",
+      url, cause, attempts_made, elapsed_ms, timeout_seconds, max_retries);
+  return HttpResponse{body.dump(), httplib::Headers{},
+                      http_status::kServiceUnavailable};
 }
 
 void L2Worker::record_l2_call_metrics(uint64_t start_us) const {

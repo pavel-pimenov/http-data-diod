@@ -3137,6 +3137,31 @@ TEST_CASE("CircuitBreaker: failures in OPEN do not extend the open window",
   REQUIRE(cb.m_counters.m_last_failure_time_us.load() == trip_us);
 }
 
+TEST_CASE("CircuitBreaker: last failure reason is captured and surfaced",
+          "[circuit-breaker]") {
+  CircuitBreaker cb;
+  // No failures recorded yet: reason is empty.
+  REQUIRE(cb.last_failure_reason().empty());
+
+  // Record a failure with a reason and trip the breaker.
+  cb.record_failure("upstream returned HTTP 502 for url /api/x");
+  REQUIRE(cb.last_failure_reason() ==
+          "upstream returned HTTP 502 for url /api/x");
+  for (int i = 1; i < CircuitBreaker::g_failure_threshold; ++i) {
+    cb.record_failure("more failures");
+  }
+  REQUIRE(cb.state_name() == "OPEN");
+  // The most recent reason is retained even after the state transition.
+  REQUIRE(cb.last_failure_reason() == "more failures");
+
+  // A success closes the breaker and resets counters but keeps the last reason
+  // (so a later OPEN still knows what went wrong).
+  cb.m_state.store(CircuitBreaker::State::HALF_OPEN);
+  cb.record_success();
+  cb.record_success();
+  REQUIRE(cb.state_name() == "CLOSED");
+}
+
 // ============================================================================
 // Fuzz-style stress tests
 // ============================================================================
