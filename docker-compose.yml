@@ -849,122 +849,122 @@ services:
   # результат в JSON-файлы <db>_<query>.json в ./spider-output (монтируется
   # внутрь). Oracle-клиент встроен в общий runtime-base, так что Oracle
   # доступен всем режимам (proxy/worker/server) без отдельного таргета.
-  l2-db-spider:
-    container_name: l2-db-spider
-    logging: *default-logging
-    build:
-      context: ./src
-      dockerfile: Dockerfile
-      target: ${L2_WORKER_DOCKER_TARGET:-runtime}
-      args:
-        BASE_IMAGE: "${BASE_IMAGE:-${REGISTRY:-}ubuntu:26.04}"
-        REGISTRY_MIRROR: "${REGISTRY:-}"
-        APT_MIRROR: "${APT_MIRROR:-}"
-        PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
-        ENABLE_ASAN: "${ENABLE_ASAN:-false}"
-        ENABLE_PROFILER: "${ENABLE_PROFILER:-false}"
-        CACHE_BUST: "${CACHE_BUST:-1}"
-    restart: unless-stopped
-    mem_limit: ${L2_DB_SPIDER_MEM_LIMIT:-2048m}
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - FOWNER
-      - DAC_OVERRIDE
-      - SETUID
-      - SETGID
-    ports:
-      - "19094:19094"
-      - "19095:19095"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - ./logs:/root/logs
-      - ./spider-output:/spider
-      - ./crash-dumps:/crash-dumps
-      - ./spider-config.ini:/spider/spider-config.ini:ro
-      - ./spider-sql:/spider/spider-sql:ro
-    environment:
-      - MODE=l2-db-spider
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - LOG_FORMAT=${LOG_FORMAT:-text}
-      - DB_SPIDER_ENABLED=${DB_SPIDER_ENABLED:-true}
-      - DB_SPIDER_INTERVAL_SECONDS=${DB_SPIDER_INTERVAL_SECONDS:-86400}
-      - DB_SPIDER_OUTPUT_DIR=/spider
-      - DB_SPIDER_CONFIG_FILE=/spider/spider-config.ini
-      - DB_SPIDER_PASSWORD=${DB_SPIDER_PASSWORD:-}
-      - DB_SPIDER_USER_CCM2=${DB_SPIDER_USER_CCM2:-}
-      - DB_SPIDER_USER_CCM4=${DB_SPIDER_USER_CCM4:-}
-      - DB_SPIDER_USER_CCM5=${DB_SPIDER_USER_CCM5:-}
-      - DB_SPIDER_USER_BFM=${DB_SPIDER_USER_BFM:-}
-      - DB_SPIDER_PASSWORD_BFM=${DB_SPIDER_PASSWORD_BFM:-}
-      - DB_SPIDER_USER_MES=${DB_SPIDER_USER_MES:-}
-      - DB_SPIDER_PASSWORD_MES=${DB_SPIDER_PASSWORD_MES:-}
-      - DB_SPIDER_USER_ENERGY=${DB_SPIDER_USER_ENERGY:-}
-      - DB_SPIDER_PASSWORD_ENERGY=${DB_SPIDER_PASSWORD_ENERGY:-}
-      - DB_SPIDER_USER_KKC1CCY=${DB_SPIDER_USER_KKC1CCY:-}
-      - DB_SPIDER_PASSWORD_KKC1CCY=${DB_SPIDER_PASSWORD_KKC1CCY:-}
-      - DB_SPIDER_USER_KKC2CCY=${DB_SPIDER_USER_KKC2CCY:-}
-      - DB_SPIDER_PASSWORD_KKC2CCY=${DB_SPIDER_PASSWORD_KKC2CCY:-}
-      - DB_SPIDER_USER_NMES=${DB_SPIDER_USER_NMES:-}
-      - DB_SPIDER_PASSWORD_NMES=${DB_SPIDER_PASSWORD_NMES:-}
-      - SENTRY_DSN=${SENTRY_DSN:-}
-      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-}
-      - SENTRY_RELEASE=${SENTRY_RELEASE:-}
-      - CRASH_DUMP_DIR=/crash-dumps
-      - CRASH_TEST=${CRASH_TEST:-false}
-      - ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=0:log_path=/memory-logs/l2-db-spider-asan}
-      - LSAN_OPTIONS=${LSAN_OPTIONS:-report_objects=1}
-      - UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=0}
-    networks:
-      - l2_network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:19095/health/ready"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+  # l2-db-spider:
+    # container_name: l2-db-spider
+    # logging: *default-logging
+    # build:
+      # context: ./src
+      # dockerfile: Dockerfile
+      # target: ${L2_WORKER_DOCKER_TARGET:-runtime}
+      # args:
+        # BASE_IMAGE: "${BASE_IMAGE:-${REGISTRY:-}ubuntu:26.04}"
+        # REGISTRY_MIRROR: "${REGISTRY:-}"
+        # APT_MIRROR: "${APT_MIRROR:-}"
+        # PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
+        # ENABLE_ASAN: "${ENABLE_ASAN:-false}"
+        # ENABLE_PROFILER: "${ENABLE_PROFILER:-false}"
+        # CACHE_BUST: "${CACHE_BUST:-1}"
+    # restart: unless-stopped
+    # mem_limit: ${L2_DB_SPIDER_MEM_LIMIT:-2048m}
+    # cap_drop:
+      # - ALL
+    # cap_add:
+      # - CHOWN
+      # - FOWNER
+      # - DAC_OVERRIDE
+      # - SETUID
+      # - SETGID
+    # ports:
+      # - "19094:19094"
+      # - "19095:19095"
+    # extra_hosts:
+      # - "host.docker.internal:host-gateway"
+    # volumes:
+      # - ./logs:/root/logs
+      # - ./spider-output:/spider
+      # - ./crash-dumps:/crash-dumps
+      # - ./spider-config.ini:/spider/spider-config.ini:ro
+      # - ./spider-sql:/spider/spider-sql:ro
+    # environment:
+      # - MODE=l2-db-spider
+      # - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # - LOG_FORMAT=${LOG_FORMAT:-text}
+      # - DB_SPIDER_ENABLED=${DB_SPIDER_ENABLED:-true}
+      # - DB_SPIDER_INTERVAL_SECONDS=${DB_SPIDER_INTERVAL_SECONDS:-86400}
+      # - DB_SPIDER_OUTPUT_DIR=/spider
+      # - DB_SPIDER_CONFIG_FILE=/spider/spider-config.ini
+      # - DB_SPIDER_PASSWORD=${DB_SPIDER_PASSWORD:-}
+      # - DB_SPIDER_USER_CCM2=${DB_SPIDER_USER_CCM2:-}
+      # - DB_SPIDER_USER_CCM4=${DB_SPIDER_USER_CCM4:-}
+      # - DB_SPIDER_USER_CCM5=${DB_SPIDER_USER_CCM5:-}
+      # - DB_SPIDER_USER_BFM=${DB_SPIDER_USER_BFM:-}
+      # - DB_SPIDER_PASSWORD_BFM=${DB_SPIDER_PASSWORD_BFM:-}
+      # - DB_SPIDER_USER_MES=${DB_SPIDER_USER_MES:-}
+      # - DB_SPIDER_PASSWORD_MES=${DB_SPIDER_PASSWORD_MES:-}
+      # - DB_SPIDER_USER_ENERGY=${DB_SPIDER_USER_ENERGY:-}
+      # - DB_SPIDER_PASSWORD_ENERGY=${DB_SPIDER_PASSWORD_ENERGY:-}
+      # - DB_SPIDER_USER_KKC1CCY=${DB_SPIDER_USER_KKC1CCY:-}
+      # - DB_SPIDER_PASSWORD_KKC1CCY=${DB_SPIDER_PASSWORD_KKC1CCY:-}
+      # - DB_SPIDER_USER_KKC2CCY=${DB_SPIDER_USER_KKC2CCY:-}
+      # - DB_SPIDER_PASSWORD_KKC2CCY=${DB_SPIDER_PASSWORD_KKC2CCY:-}
+      # - DB_SPIDER_USER_NMES=${DB_SPIDER_USER_NMES:-}
+      # - DB_SPIDER_PASSWORD_NMES=${DB_SPIDER_PASSWORD_NMES:-}
+      # - SENTRY_DSN=${SENTRY_DSN:-}
+      # - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-}
+      # - SENTRY_RELEASE=${SENTRY_RELEASE:-}
+      # - CRASH_DUMP_DIR=/crash-dumps
+      # - CRASH_TEST=${CRASH_TEST:-false}
+      # - ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=0:log_path=/memory-logs/l2-db-spider-asan}
+      # - LSAN_OPTIONS=${LSAN_OPTIONS:-report_objects=1}
+      # - UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=0}
+    # networks:
+      # - l2_network
+    # healthcheck:
+      # test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:19095/health/ready"]
+      # interval: 15s
+      # timeout: 5s
+      # retries: 3
+      # start_period: 20s
 
   # l2-spider-ai: веб-сервер прогресса AI-генерации отчёта по данным l2-db-spider.
   # Читает ./spider-output, шлёт данные внешней модели (AI_API_URL) и пишет
   # report.md/report.pdf в ./spider-output/ai. Слушает порт 19096 (страница
   # прогресса + JSON /progress + /report.md + /report.pdf). Отдельный образ
   # pdf-report (Ubuntu 26.04 + reportlab), НЕ runtime-бинарник.
-  l2-spider-ai:
-    container_name: l2-spider-ai
-    logging: *default-logging
-    build:
-      context: .
-      dockerfile: src/Dockerfile
-      target: spider-ai
-      args:
-        BASE_IMAGE: "${BASE_IMAGE:-${REGISTRY:-}ubuntu:26.04}"
-        REGISTRY_MIRROR: "${REGISTRY:-}"
-        APT_MIRROR: "${APT_MIRROR:-}"
-        PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
-    restart: unless-stopped
-    ports:
-      - "19096:19096"
-    volumes:
-      - ./spider-output:/work/spider-output
-    environment:
-      - SPIDER_AI_PORT=19096
-      - AI_API_URL=${AI_API_URL:-}
-      - AI_API_KEY=${AI_API_KEY:-}
-      - AI_MODEL=${AI_MODEL:-}
-      - AI_PROVIDER=${AI_PROVIDER:-openai}
-      - AI_TIMEOUT=${AI_TIMEOUT:-600}
-      - AI_AI_ROWS=${AI_AI_ROWS:-40}
-      - AI_MAX_TOKENS=${AI_MAX_TOKENS:-6000}
-    networks:
-      - l2_network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:19096/progress"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+  # l2-spider-ai:
+    # container_name: l2-spider-ai
+    # logging: *default-logging
+    # build:
+      # context: .
+      # dockerfile: src/Dockerfile
+      # target: spider-ai
+      # args:
+        # BASE_IMAGE: "${BASE_IMAGE:-${REGISTRY:-}ubuntu:26.04}"
+        # REGISTRY_MIRROR: "${REGISTRY:-}"
+        # APT_MIRROR: "${APT_MIRROR:-}"
+        # PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
+    # restart: unless-stopped
+    # ports:
+      # - "19096:19096"
+    # volumes:
+      # - ./spider-output:/work/spider-output
+    # environment:
+      # - SPIDER_AI_PORT=19096
+      # - AI_API_URL=${AI_API_URL:-}
+      # - AI_API_KEY=${AI_API_KEY:-}
+      # - AI_MODEL=${AI_MODEL:-}
+      # - AI_PROVIDER=${AI_PROVIDER:-openai}
+      # - AI_TIMEOUT=${AI_TIMEOUT:-600}
+      # - AI_AI_ROWS=${AI_AI_ROWS:-40}
+      # - AI_MAX_TOKENS=${AI_MAX_TOKENS:-6000}
+    # networks:
+      # - l2_network
+    # healthcheck:
+      # test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:19096/progress"]
+      # interval: 15s
+      # timeout: 5s
+      # retries: 3
+      # start_period: 10s
 
   # l2-hub — стартовая страница-хаб со всеми сервисами стека (плашки с
   # ссылками на их веб-интерфейсы и live-статусами). Статический nginx,
