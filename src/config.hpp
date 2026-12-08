@@ -239,7 +239,7 @@ public:
     int m_http_pool_size{400};
     int m_http_pool_idle_timeout_seconds{300};
     int m_request_timeout_seconds{30};
-    int m_http_timeout_seconds{30};
+    int m_http_timeout_seconds{60};
     int m_max_retries{1};
     // Limit on the number of tasks waiting in the proxy's HTTP task queue
     // (accepted connections that no worker thread has picked up yet).

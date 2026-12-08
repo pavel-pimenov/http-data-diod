@@ -741,7 +741,7 @@ services:
       - L2_SERVER_HOST=${L2_SERVER_HOST:-l2-server}
       - L2_SERVER_PORT=${L2_SERVER_PORT:-8088}
       - L2_SERVER_URLS=${L2_SERVER_URLS:-}
-      - HTTP_TIMEOUT_SECONDS=10
+      - HTTP_TIMEOUT_SECONDS=60
       - L2_WORKER_THREADS=${L2_WORKER_THREADS:-256}
       - L2_WORKER_QUEUE_SIZE=${L2_WORKER_QUEUE_SIZE:-0}
       # NATS worker response compression: none|gzip|zstd + min payload size (bytes)
