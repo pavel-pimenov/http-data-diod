@@ -135,7 +135,8 @@ def load_configuration(config_file: Optional[str] = None) -> Dict[str, str]:
             'user': config.get('grafana_user', config.get('GRAFANA_USER', 'admin')),
             'password': config.get('grafana_password', config.get('GRAFANA_PASSWORD', 'admin')),
             'api_key': config.get('grafana_api_key', config.get('GRAFANA_API_KEY', '')),
-            'prometheus_url': config.get('prometheus_url', config.get('PROMETHEUS_URL', ''))
+            'prometheus_url': config.get('prometheus_url', config.get('PROMETHEUS_URL', '')),
+            'prometheus_uid': config.get('prometheus_uid', config.get('PROMETHEUS_UID', 'prometheus'))
         }
 
     # Priority 2: Environment variables
@@ -171,7 +172,9 @@ PROMETHEUS_UID = 'prometheus'
 PROMETHEUS_URL = 'http://victoria-metrics:8428'
 
 # Grafana folder that holds all generated dashboards (not the root).
-GRAFANA_FOLDER_NAME = 'l2-http-diod'
+# 'http-data-diod' — папка, созданная на удалённой Grafana monitor.dp.nlmk.com
+# (uid cg78ka5lxhm9sb, id 7835); генератор ищет её по title и создаёт при отсутствии.
+GRAFANA_FOLDER_NAME = 'http-data-diod'
 
 # Dashboard refresh intervals
 DEFAULT_REFRESH = '10s'
@@ -658,7 +661,8 @@ def create_sentry_dashboard() -> Dict:
     dashboard = create_dashboard_base(
         title="Доставка ошибок в Sentry",
         uid="l2-sentry-delivery",
-        tags=["l2-worker", "sentry", "error-tracking"]
+        tags=["l2-worker", "sentry", "error-tracking"],
+        vm_metric='l2_worker_requests_processed_total'
     )
 
     panels = dashboard["dashboard"]["panels"]
@@ -844,8 +848,15 @@ def create_alerts_dashboard() -> Dict:
 # Dashboard Definitions
 # ============================================================================
 
-def create_dashboard_base(title: str, uid: str, tags: List[str]) -> Dict:
-    """Create base dashboard structure"""
+def create_dashboard_base(title: str, uid: str, tags: List[str], vm_metric: str = 'l2_common_build_info') -> Dict:
+    """Create base dashboard structure.
+
+    vm_metric — метрика, по которой строится переменная 'vm' (label_values(vm_metric, host)).
+    По умолчанию l2_common_build_info есть на всех узлах; для дашбордов конкретного
+    режима передаётся метрика этого режима, чтобы в дропдауне были только узлы
+    соответствующего типа (прокси *datahub / воркер *l25-services).
+    """
+    vm_query = f'label_values({vm_metric}, host)'
     return {
         "dashboard": {
             "id": None,
@@ -866,23 +877,23 @@ def create_dashboard_base(title: str, uid: str, tags: List[str]) -> Dict:
                     {
                         "name": "vm",
                         "label": "Сервер",
-                        "description": "Имя узла, на котором развёрнут стек. Метрики несут label 'host' (имя хоста/контейнера, добавляется при скрейпе); фильтр дашбордов host=~\"${vm:regex}\" выбирает метрики одного или нескольких серверов. Multi + includeAll покрывают мультисерверный контур.",  # noqa: E501
+                        "description": "Имя узла, на котором развёрнут стек. Метрики несут label 'host' (имя хоста/контейнера, добавляется при скрейпе); фильтр дашбордов host=~\"${vm:regex}\" выбирает метрики одного сервера. Выбор одиночный (multi/includeAll выключены), чтобы дашборд показывал один выбранный сервер. Переменная читает label_values(" + vm_metric + ", host) — узлы только того типа, что показывают панели этого дашборда (прокси *datahub / воркер *l25-services); метрика `up` label 'host' не несёт, от неё список был бы пустым.",  # noqa: E501
                         "type": "query",
                         "datasource": {
                             "type": "prometheus",
                             "uid": PROMETHEUS_UID
                         },
-                        "definition": "label_values(up, host)",
+                        "definition": vm_query,
                         "refresh": 1,
                         "regex": "",
                         "sort": 1,
-                        "multi": True,
-                        "includeAll": True,
+                        "multi": False,
+                        "includeAll": False,
                         "current": {},
                         "hide": 0,
                         "options": [],
                         "query": {
-                            "query": "label_values(up, host)",
+                            "query": vm_query,
                             "refId": "PrometheusVariableQueryEditor-VariableQuery"
                         }
                     }
@@ -1105,7 +1116,8 @@ def create_slo_dashboard() -> Dict:
     dashboard = create_dashboard_base(
         title="SLO (уровень обслуживания)",
         uid="l2-slo-tracking",
-        tags=["l2-proxy", "slo", "reliability", "error-budget"]
+        tags=["l2-proxy", "slo", "reliability", "error-budget"],
+        vm_metric='l2_proxy_health_ready'
     )
 
     panels = dashboard["dashboard"]["panels"]
@@ -1813,7 +1825,8 @@ def create_proxy_dashboard() -> Dict:
     dashboard = create_dashboard_base(
         title="L2 Прокси",
         uid="l2-proxy",
-        tags=["l2-proxy", "nats", "rate-limiting", "http-pool"]
+        tags=["l2-proxy", "nats", "rate-limiting", "http-pool"],
+        vm_metric='l2_proxy_health_ready'
     )
 
     panels = dashboard["dashboard"]["panels"]
@@ -1842,7 +1855,7 @@ def create_proxy_dashboard() -> Dict:
             ]
         },
         targets=[
-            {"expr": "topk(10, rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]) / clamp_min(scalar(max(rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]))), 1e-6))", "legendFormat": "{{client_id}}", "refId": "A"},  # noqa: E501
+            {"expr": "topk(10, rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m]) / clamp_min(max(rate(l2_proxy_per_client_id_requests_total{host=~\"${vm:regex}\",client_id!=\"unknown\"}[5m])), 1e-6))", "legendFormat": "{{client_id}}", "refId": "A"},  # noqa: E501
             # Выброшенные значения меток: их исчезновение из top-k иначе
             # выглядит как «клиент перестал ходить».
             {"expr": "rate(l2_proxy_per_client_id_dropped_labels_total{host=~\"${vm:regex}\"}[5m])", "legendFormat": "Выброшено меток/с", "refId": "B"}  # noqa: E501
@@ -2674,7 +2687,8 @@ def create_worker_dashboard() -> Dict:
     dashboard = create_dashboard_base(
         title="L2 Воркер",
         uid="l2-worker",
-        tags=["l2-proxy", "worker", "circuit-breaker"]
+        tags=["l2-proxy", "worker", "circuit-breaker"],
+        vm_metric='l2_worker_requests_processed_total'
     )
 
     panels = dashboard["dashboard"]["panels"]
@@ -3644,6 +3658,16 @@ Examples:
     # Load configuration (нужен только если идём в Grafana)
     config = load_configuration(args.config)
     logger.info(f"Grafana URL: {config['url']}")
+
+    # Datasource UID: на удалённой Grafana мониторинга нет datasource с uid
+    # 'prometheus' — там VictoriaMetricsPromxy (uid ycnchUtNz) / VictoriaMetricsNoFilter.
+    # Разрешаем переопределить UID из конфига (prometheus_uid), чтобы панели и
+    # переменная указывали на реальный datasource.
+    global PROMETHEUS_UID
+    cfg_uid = config.get('prometheus_uid')
+    if cfg_uid:
+        PROMETHEUS_UID = cfg_uid
+        logger.info(f"Datasource UID overridden to: {PROMETHEUS_UID}")
 
     api_kwargs = dict(timeout=args.grafana_timeout, retries=args.grafana_retries)
     if config['api_key']:

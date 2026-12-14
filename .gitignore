@@ -72,6 +72,9 @@ cmake_install.cmake
 .env
 .env.proxy.worker
 !.env.example
+
+# Grafana dashboard generator config with secrets (API token) — not tracked
+scripts/grafana-config.json
 spider-output/
 heat-output/
 

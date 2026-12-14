@@ -406,9 +406,50 @@ if [ -f "scripts/generate-perses-dashboards.py" ]; then
     fi
 fi
 
-# Grafana dashboard sync moved into the grafana-dashboards-sync sidecar
-# container (docker-compose). It runs the generator on startup against the
-# GRAFANA_URL env var, so the target Grafana may live on another host.
-# On-demand sync from the host is still possible:
-#   GRAFANA_URL=$GRAFANA_URL GRAFANA_USER=admin GRAFANA_PASSWORD=admin \
-#     python3 scripts/generate-grafana-dashboards.py --correct-dashboards
+# Sync Grafana dashboards directly via the Python generator (no sidecar
+# container). The target Grafana may live on another host — point GRAFANA_URL
+# at it (e.g. http://grafana-host:3000).
+#
+# Приоритет конфигурации:
+#   1. scripts/grafana-config.json (gitignored, содержит токен API и URL
+#      удалённой Grafana monitor.dp.nlmk.com) — если файл существует;
+#   2. иначе env-переменные GRAFANA_URL/GRAFANA_USER/GRAFANA_PASSWORD
+#      (локальный стек, default http://localhost:3000).
+echo ""
+if [ -f "scripts/generate-grafana-dashboards.py" ]; then
+    if [ -f "scripts/grafana-config.json" ]; then
+        GRAFANA_URL="$(python3 -c "import json,sys; print(json.load(open('scripts/grafana-config.json')).get('grafana_url','http://localhost:3000'))" 2>/dev/null || echo 'http://localhost:3000')"
+        GRAFANA_CONFIG_OPT="--config scripts/grafana-config.json"
+        GRAFANA_EXTRA_ENV=""
+    else
+        GRAFANA_URL="${GRAFANA_URL:-http://localhost:3000}"
+        GRAFANA_CONFIG_OPT=""
+        GRAFANA_EXTRA_ENV="GRAFANA_USER=${GRAFANA_USER:-admin} GRAFANA_PASSWORD=${GRAFANA_PASSWORD:-admin}"
+    fi
+
+    echo "⏳ Waiting for Grafana to be fully ready..."
+    GRAFANA_READY=false
+    GRAFANA_TRIES=0
+    while [ "$GRAFANA_TRIES" -lt 15 ]; do
+        if curl -s --connect-timeout 2 --max-time 5 "$GRAFANA_URL/api/health" > /dev/null 2>&1; then
+            GRAFANA_READY=true
+            break
+        fi
+        GRAFANA_TRIES=$((GRAFANA_TRIES + 1))
+        sleep 1
+    done
+
+    if [ "$GRAFANA_READY" = true ]; then
+        echo "📊 Grafana detected at $GRAFANA_URL"
+        env $GRAFANA_EXTRA_ENV \
+            GRAFANA_URL="$GRAFANA_URL" \
+            python3 scripts/generate-grafana-dashboards.py --correct-dashboards $GRAFANA_CONFIG_OPT
+        echo ""
+        echo "✅ Grafana dashboard sync complete!"
+        echo "   View at: $GRAFANA_URL"
+    else
+        echo "ℹ️  Grafana not detected at $GRAFANA_URL"
+        echo "   To sync dashboards later, run:"
+        echo "   GRAFANA_URL=$GRAFANA_URL python3 scripts/generate-grafana-dashboards.py --correct-dashboards"
+    fi
+fi
