@@ -2,6 +2,7 @@
 #define INI_PARSER_HPP
 
 #include "string_utils.hpp"
+#include <algorithm>
 #include <fstream>
 #include <optional>
 #include <stdexcept>
@@ -86,12 +87,10 @@ inline bool parse_file(const std::string &path,
 inline const Section *find_section(const std::vector<Section> &sections,
                                    const std::string &name) {
   const std::string lower = ::to_lower(name);
-  for (const auto &s : sections) {
-    if (::to_lower(s.name) == lower) {
-      return &s;
-    }
-  }
-  return nullptr;
+  const auto it = std::ranges::find_if(sections, [&](const Section &s) {
+    return ::to_lower(s.name) == lower;
+  });
+  return it == sections.end() ? nullptr : &*it;
 }
 
 // Gets a key value from a section (case-insensitive). Returns std::nullopt if

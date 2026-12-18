@@ -95,15 +95,13 @@ int DbSpider::stream_output(Config::Spider::Db &db,
   std::string path;
   // Sanitize query/db names into file-name-safe segments.
   auto safe = [](const std::string &s) {
-    std::string out;
-    out.reserve(s.size());
-    for (const char c : s) {
-      const bool allowed =
-          (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
-      out.push_back(allowed ? c : '_');
-    }
-    return out;
+    auto allowed = [](const char c) {
+      return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+             (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+    };
+    return s | std::views::transform([&](const char c) {
+             return allowed(c) ? c : '_';
+           }) | std::ranges::to<std::string>();
   };
   // Writes a small error JSON object (instead of a row stream) into the file.
   auto write_error = [&](int code, const std::string &message) {

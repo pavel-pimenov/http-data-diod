@@ -104,30 +104,28 @@ inline std::string build_sparkline_svg(
   const std::time_t cutoff =
       (raw_pts.empty() ? 0 : raw_pts.back().first) -
       (window_minutes * stats_page::kSecondsPerMinute);
-  std::vector<std::pair<std::time_t, double>> pts;
-  for (const auto &p : raw_pts) {
-    if (p.first >= cutoff) {
-      pts.push_back(p);
-    }
-  }
+  const auto pts = raw_pts | std::views::filter([&](const auto &p) {
+                     return p.first >= cutoff;
+                   }) | std::ranges::to<std::vector>();
   if (pts.size() < stats_page::kMinSparklineSamples) {
     return "";
   }
-  std::vector<double> vals;
-  vals.reserve(pts.size());
-  if (as_rate) {
-    for (size_t i = 1; i < pts.size(); ++i) {
-      const auto dt = static_cast<double>(pts[i].first - pts[i - 1].first);
-      double r = (pts[i].second - pts[i - 1].second) / (dt > 0.0 ? dt : 1.0);
-      // counter reset between samples
-      r = std::max(r, 0.0);
-      vals.push_back(r);
+  const std::vector<double> vals = [&]() {
+    if (as_rate) {
+      // Adjacent-sample rate with counter-reset clamping.
+      return pts | std::views::adjacent<2> |
+             std::views::transform([](const auto &pair) {
+               const auto &[p0, p1] = pair;
+               const auto dt =
+                   static_cast<double>(p1.first - p0.first);
+               double r = (p1.second - p0.second) / (dt > 0.0 ? dt : 1.0);
+               return std::max(r, 0.0);
+             }) | std::ranges::to<std::vector>();
     }
-  } else {
-    for (const auto &p : pts) {
-      vals.push_back(p.second);
-    }
-  }
+    return pts | std::views::transform([](const auto &p) {
+             return p.second;
+           }) | std::ranges::to<std::vector>();
+  }();
   double min_v = vals[0];
   double max_v = vals[0];
   for (const double v : vals) {

@@ -62,6 +62,52 @@ C++23 сахар, где замена даёт реальную ценность
 
 - `stats_page.hpp:238` — `std::min<std::size_t>` → `std::min` (вывод типа).
 
+## Часть 2: C++23 сахар в for-циклах
+
+### std::views::enumerate (индексные циклы)
+
+- `request_handler_admin.cpp:61` — `for (i=0; i<trace.size(); ++i)` →
+  `std::views::enumerate(trace)` (вторая ветка того же хендлера уже использовала
+  enumerate).
+
+### std::views::zip (два параллельных контейнера)
+
+- `dynamic_labeled_family.hpp:165` — `m_families[i]->Remove(it->second[i])` →
+  `std::views::zip(m_families, it->second)`.
+- `dynamic_labeled_family.hpp:221` — `series[i]->Set(values[i])` →
+  `std::views::zip(series, values)` (безопаснее: zip молча обрезает по более
+  короткому).
+
+### std::views::take (поддиапазон)
+
+- `dynamic_labeled_family.hpp:202` — `for (i=0; i<to_evict; ++i)` →
+  `std::views::take(oldest, to_evict)`.
+
+### std::views::transform | std::ranges::to (построение строки/вектора)
+
+- `string_utils.cpp:11` — `to_lower` цикл push_back → `transform | to<std::string>`.
+- `db_spider.cpp:97` — `safe` sanitize-цикл → `transform | to<std::string>`.
+- `db_query_executor_oracle.cpp:441` — `oracle_columns_json` name_type → не тронут
+  (Oracle вне фокуса по правилам).
+
+### std::ranges::find_if (поиск с early-return)
+
+- `ini_parser.hpp:89` — `find_section` ручной цикл → `std::ranges::find_if`.
+- `l2_routing.hpp:137,144` — два прохода `match_base` → `std::ranges::find_if`.
+
+### std::views в stats_page.hpp (sparkline)
+
+- `stats_page.hpp:108` — фильтр по cutoff → `std::views::filter | to<vector>`.
+- `stats_page.hpp:119` — rate через соседние сэмплы → `std::views::adjacent<2> |
+  transform | to<vector>` (C++23).
+- `stats_page.hpp:127` — извлечение values → `transform | to<vector>`.
+
+### Откачено: std::views::join_with
+
+- `metrics_history.hpp:49` и `stats_page.hpp:84` (format_labels) — `transform |
+  join_with(", ")` НЕ компилируется: `operator|` несовместим (элементы строки,
+  join_with ждёт вложенные диапазоны). Откачено на исходный цикл.
+
 ## Что НЕ тронуто (обосновано)
 
 - `error_categorizer.hpp` CTAD для `std::array<std::string_view, N>` — откачено:

@@ -4,6 +4,7 @@
 #include "constants.hpp"
 #include "logger.hpp"
 #include "url_utils.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <format>
@@ -134,18 +135,20 @@ namespace l2_routing {
   };
 
   // Проход 1: конкретные base_path (DataHub/GantPool и т.п.).
-  for (const auto &allowed_base : l2_server_urls) {
-    if (match_base(allowed_base, false)) {
-      selected_url = allowed_base;
-      return true;
-    }
+  const auto it1 = std::ranges::find_if(l2_server_urls, [&](const auto &b) {
+    return match_base(b, false);
+  });
+  if (it1 != l2_server_urls.end()) {
+    selected_url = *it1;
+    return true;
   }
   // Проход 2: catch-all (base "/") — стаб echo/favicon.
-  for (const auto &allowed_base : l2_server_urls) {
-    if (match_base(allowed_base, true)) {
-      selected_url = allowed_base;
-      return true;
-    }
+  const auto it2 = std::ranges::find_if(l2_server_urls, [&](const auto &b) {
+    return match_base(b, true);
+  });
+  if (it2 != l2_server_urls.end()) {
+    selected_url = *it2;
+    return true;
   }
 
   return false;

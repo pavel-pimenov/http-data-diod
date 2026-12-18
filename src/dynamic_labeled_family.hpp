@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <ranges>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -162,8 +163,9 @@ private:
     if (it == m_state.m_children.end()) {
       return;
     }
-    for (size_t i = 0; i < it->second.size(); ++i) {
-      m_state.m_families[i]->Remove(it->second[i]);
+    for (auto&& [family, child] :
+         std::views::zip(m_state.m_families, it->second)) {
+      family->Remove(child);
     }
     m_state.m_children.erase(it);
   }
@@ -199,10 +201,10 @@ private:
                        return m_state.m_last_seen.at(*lhs) <
                               m_state.m_last_seen.at(*rhs);
                      });
-    for (size_t i = 0; i < to_evict; ++i) {
+    for (const auto *label_ptr : std::views::take(oldest, to_evict)) {
       // Copy the label before removing it: remove_label erases the map key,
-      // which would invalidate the dangling oldest[i] pointer.
-      const auto label = *oldest[i];
+      // which would invalidate the dangling label_ptr.
+      const auto label = *label_ptr;
       m_state.m_last_seen.erase(label);
       remove_label(label);
     }
@@ -218,8 +220,8 @@ private:
       ensure_child(label_value);
       m_state.m_last_seen[label_value] = std::chrono::steady_clock::now();
       const auto& series = m_state.m_children.at(label_value);
-      for (size_t i = 0; i < series.size(); ++i) {
-        static_cast<prometheus::Gauge*>(series[i])->Set(values[i]);
+      for (auto&& [series_el, val] : std::views::zip(series, values)) {
+        static_cast<prometheus::Gauge*>(series_el)->Set(val);
       }
     }
     for (auto it = m_state.m_last_seen.begin();

@@ -2,16 +2,14 @@
 
 #include <cctype>
 #include <cstddef>
+#include <ranges>
 #include <string>
 #include <string_view>
 
 [[nodiscard]] std::string to_lower(std::string_view s) {
-  std::string lower;
-  lower.reserve(s.size());
-  for (const unsigned char c : s) {
-    lower.push_back(static_cast<char>(std::tolower(c)));
-  }
-  return lower;
+  return s | std::views::transform([](const unsigned char c) {
+           return static_cast<char>(std::tolower(c));
+         }) | std::ranges::to<std::string>();
 } // LCOV_EXCL_LINE
 
 [[nodiscard]] std::string trim_trailing(std::string_view s,

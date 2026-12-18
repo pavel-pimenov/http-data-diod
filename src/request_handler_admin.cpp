@@ -58,9 +58,8 @@ void RequestHandler::handle_stacktrace(httplib::Response &res) {
 #if __has_include(<stacktrace>)
   auto trace = std::stacktrace::current();
   nlohmann::json j = nlohmann::json::array();
-  for (std::size_t i = 0; i < trace.size(); ++i) {
-    const auto &e = trace[i];
-    j.push_back({{"index", i},
+  for (const auto &[index, e] : std::views::enumerate(trace)) {
+    j.push_back({{"index", index},
                  {"description", e.description()},
                  {"source_file", e.source_file()},
                  {"source_line", e.source_line()}});
