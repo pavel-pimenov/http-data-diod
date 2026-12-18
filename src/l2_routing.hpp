@@ -120,7 +120,7 @@ namespace l2_routing {
         return true;  // catch-all матчит любой путь
       }
       return (normalized_path == base_path ||
-              (normalized_path.rfind(base_path, 0) == 0 &&
+              (normalized_path.starts_with(base_path) &&
                (normalized_path.size() == base_path.size() ||
                 normalized_path[base_path.size()] == '/')));
     } catch (const std::exception &e) {
@@ -129,7 +129,7 @@ namespace l2_routing {
                     "fallback: {}",
                     allowed_base, e.what());
       return !catch_all_only &&
-             normalized_path.rfind(allowed_base, 0) == 0;
+             normalized_path.starts_with(allowed_base);
     }
   };
 

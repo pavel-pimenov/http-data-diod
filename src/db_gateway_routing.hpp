@@ -53,7 +53,7 @@ inline ParsedPath parse_path(const std::string &normalized_rest) {
                            : normalized_rest.substr(slash + 1);
   const bool valid =
       !db_name.empty() && !action.empty() &&
-      action.find('/') == std::string::npos;
+      !action.contains('/');
   return {std::move(db_name), std::move(action), false, valid};
 }
 

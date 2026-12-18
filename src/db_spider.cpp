@@ -12,7 +12,9 @@
 #include <nlohmann/json.hpp>
 #include <prometheus/counter.h>
 #include <prometheus/gauge.h>
+#include <ranges>
 #include <string>
+#include <vector>
 
 // Converts a DbConfig into a DbSpider database entry. DbSpider uses the same
 // driver pool config as the worker (DbConfig), so a database configured in
@@ -39,11 +41,9 @@ static DbConfig spider_db_to_db_config(const Config::Spider::Db &db) {
 DbSpider::DbSpider(AppContext &context)
     : m_ctx(context), m_databases(context.m_config.m_spider.m_databases) {
   m_handler = std::make_unique<DbQueryHandler>();
-  std::vector<DbConfig> db_configs;
-  db_configs.reserve(m_databases.size());
-  for (const auto &db : m_databases) {
-    db_configs.push_back(spider_db_to_db_config(db));
-  }
+  auto db_configs =
+      m_databases | std::views::transform(spider_db_to_db_config) |
+      std::ranges::to<std::vector<DbConfig>>();
   m_handler->set_pool_metrics(&m_ctx.m_worker.m_metrics->m_db_pool_connections);
   m_handler->set_error_metrics(&m_ctx.m_worker.m_metrics->m_db_query_errors_total);
   m_handler->set_pool_saturation_metrics(

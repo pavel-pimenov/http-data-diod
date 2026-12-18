@@ -5,6 +5,7 @@
 #include <array>
 #include <chrono>
 #include <ctime>
+#include <format>
 #include <memory>
 #include <ranges>
 #include <span>
@@ -58,27 +59,20 @@ inline std::string escape_html(const std::string &s) {
 
 inline std::string format_metric_value(const prometheus::ClientMetric &m,
                                       prometheus::MetricType type) {
-  std::ostringstream os;
   switch (type) {
     case prometheus::MetricType::Counter:
-      os << m.counter.value;
-      break;
+      return std::format("{}", m.counter.value);
     case prometheus::MetricType::Gauge:
-      os << m.gauge.value;
-      break;
+      return std::format("{}", m.gauge.value);
     case prometheus::MetricType::Histogram:
-      os << "count=" << m.histogram.sample_count
-         << " sum=" << m.histogram.sample_sum;
-      break;
+      return std::format("count={} sum={}", m.histogram.sample_count,
+                         m.histogram.sample_sum);
     case prometheus::MetricType::Summary:
-      os << "count=" << m.summary.sample_count
-         << " sum=" << m.summary.sample_sum;
-      break;
+      return std::format("count={} sum={}", m.summary.sample_count,
+                         m.summary.sample_sum);
     default:
-      os << m.untyped.value;
-      break;
+      return std::format("{}", m.untyped.value);
   }
-  return os.str();
 }
 
 inline std::string format_labels(const std::vector<prometheus::ClientMetric::Label> &label) {
@@ -195,13 +189,13 @@ inline StatsReadiness compute_readiness(
   for (const auto &family : fam_view) {
     std::span<const prometheus::ClientMetric> const mview(family.metric);
     for (const auto &metric : mview) {
-      if (family.name.find("health_ready") != std::string::npos) {
+      if (family.name.contains("health_ready")) {
         readiness.m_has_health = true;
         if (metric.gauge.value != 1.0) {
           readiness.m_ready = false;
         }
       }
-      if (family.name.find("nats_connected") != std::string::npos) {
+      if (family.name.contains("nats_connected")) {
         readiness.m_has_nats = true;
         if (metric.gauge.value != 1.0) {
           readiness.m_nats_ok = false;
@@ -235,7 +229,7 @@ inline void render_stats_tile(std::ostringstream &html,
   }
   html << "<div class=\"vals\">\n";
   std::span<const prometheus::ClientMetric> const mview(family.metric);
-  const std::size_t shown = std::min<std::size_t>(mview.size(), kMaxSeriesPerTile);
+  const std::size_t shown = std::min(mview.size(), kMaxSeriesPerTile);
   // ranges::views::take — C++23 сахар вместо ручного min+for
   for (const auto &metric : mview | std::views::take(shown)) {
     const std::string labels = format_labels(metric.label);

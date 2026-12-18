@@ -749,8 +749,8 @@ bool NatsClient::publish(std::string_view subject, std::string_view data) {
   natsStatus const s =
       natsConnection_PublishString(conn, subject_str.c_str(), data_str.c_str());
   if (s != NATS_OK) {
-    mark_disconnected("publish failed for subject '" + std::string(subject) +
-                      "': " + nats_status_text(s));
+    mark_disconnected(std::format("publish failed for subject '{}': {}",
+                                  subject, nats_status_text(s)));
     return false;
   }
 
@@ -903,8 +903,9 @@ bool NatsClient::check_connection() {
       status == NATS_CONN_STATUS_DISCONNECTED ||
       status == NATS_CONN_STATUS_RECONNECTING) {
     m_state.m_connected = false;
-    set_last_error("health check detected non-ready NATS connection status: " +
-                   std::to_string(static_cast<int>(status)));
+    set_last_error(std::format(
+        "health check detected non-ready NATS connection status: {}",
+        static_cast<int>(status)));
     const auto last_error = get_last_error();
     Logger::warn("NATS health check: {}", last_error.value_or(""));
     return false;
@@ -933,11 +934,7 @@ bool NatsClient::set_msg_headers(natsMsg *msg, const NatsHeaders &headers,
     const natsStatus s = natsMsgHeader_Set(msg, key.c_str(), value.c_str());
     if (s != NATS_OK) {
       natsMsg_Destroy(msg);
-      std::string err = "Failed to set header '";
-      err += key;
-      err += "' on ";
-      err += operation;
-      set_error(err);
+      set_error(std::format("Failed to set header '{}' on {}", key, operation));
       return false;
     }
   }

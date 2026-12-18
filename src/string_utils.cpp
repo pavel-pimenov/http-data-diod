@@ -17,7 +17,7 @@
 [[nodiscard]] std::string trim_trailing(std::string_view s,
                                         std::string_view chars) {
   std::size_t end = s.size();
-  while (end > 0 && chars.find(s[end - 1]) != std::string_view::npos) {
+  while (end > 0 && chars.contains(s[end - 1])) {
     --end;
   }
   return std::string(s.substr(0, end));

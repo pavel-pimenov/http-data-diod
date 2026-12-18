@@ -258,8 +258,8 @@ void count_response_status(const httplib::Request &req,
                            prometheus::Family<prometheus::Counter> &responses,
                            int status, bool skip_debug) {
   const auto &path = req.path;
-  if (path == "/metrics" || path.rfind("/health", 0) == 0 ||
-      (skip_debug && path.rfind("/debug", 0) == 0)) {
+  if (path == "/metrics" || path.starts_with("/health") ||
+      (skip_debug && path.starts_with("/debug"))) {
     return;
   }
   responses.Add({{"status", std::to_string(status)}}).Increment();

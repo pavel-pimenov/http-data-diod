@@ -858,7 +858,7 @@ void Config::load_spider_config() {
     // [db:<name>] sections — connection details (order of appearance preserved).
     std::vector<Spider::Db> dbs;
     for (const auto &sec : sections) {
-      if (sec.name.rfind("db:", 0) != 0) {
+      if (!sec.name.starts_with("db:")) {
         continue;
       }
       Spider::Db db;
@@ -879,7 +879,7 @@ void Config::load_spider_config() {
     }
     // [query:<name>] sections — queries bound to a database via `db=`.
     for (const auto &sec : sections) {
-      if (sec.name.rfind("query:", 0) != 0) {
+      if (!sec.name.starts_with("query:")) {
         continue;
       }
       Spider::DbQuery query;
@@ -914,10 +914,9 @@ void Config::load_spider_config() {
       if (auto v = IniParser::get_key(sec, "max_rows")) query.m_max_rows = std::stoi(*v);
       if (!query.m_name.empty() && !query.m_sql.empty() && !db_ref.empty()) {
         const std::string db_lower = ::to_lower(db_ref);
-        auto it = std::find_if(dbs.begin(), dbs.end(),
-                               [&](const Spider::Db &db) {
-                                 return ::to_lower(db.m_name) == db_lower;
-                               });
+        auto it = std::ranges::find_if(dbs, [&](const Spider::Db &db) {
+          return ::to_lower(db.m_name) == db_lower;
+        });
         if (it != dbs.end()) {
           it->m_queries.push_back(std::move(query));
         } else {

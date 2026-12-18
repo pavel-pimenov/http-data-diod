@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <format>
 #include <mutex>
+#include <ranges>
 #include <prometheus/counter.h>
 #include <prometheus/family.h>
 #include <prometheus/gauge.h>
@@ -22,9 +23,9 @@ bool DbQueryHandler::init(const std::vector<DbConfig> &databases) {
     m_state.m_expected_count = databases.size();
     m_state.m_configured_names.clear();
     m_state.m_configured_names.reserve(databases.size());
-    for (const auto &db : databases) {
-      m_state.m_configured_names.push_back(db.m_name);
-    }
+    std::ranges::transform(databases,
+                           std::back_inserter(m_state.m_configured_names),
+                           [](const auto &db) { return db.m_name; });
   }
   for (const auto &db : databases) {
     {
@@ -88,13 +89,8 @@ std::vector<std::string> DbQueryHandler::configured_databases() const {
 
 std::vector<std::string> DbQueryHandler::ready_databases() const {
   const std::scoped_lock lock(m_state.m_mutex);
-  std::vector<std::string> names;
-  names.reserve(m_state.m_executors.size());
-  for (const auto &[name, executor] : m_state.m_executors) {
-    (void)executor;
-    names.push_back(name);
-  }
-  return names;
+  return m_state.m_executors | std::views::keys |
+         std::ranges::to<std::vector>();
 }
 
 DbQueryExecutor *

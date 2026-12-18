@@ -4,6 +4,7 @@
 #include "json_utils.hpp"
 #include "logger.hpp"
 #include <base64.hpp>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -137,7 +138,10 @@ pg_text_values(const json &params) {
     } else if (value.is_number_integer()) {
       values.emplace_back(std::to_string(value.get<int64_t>()));
     } else if (value.is_number_float()) {
-      values.emplace_back(std::to_string(value.get<double>()));
+      char buf[32];
+      const auto res = std::to_chars(buf, buf + sizeof(buf),
+                                     value.get<double>());
+      values.emplace_back(std::string(buf, res.ptr));
     } else if (value.is_string()) {
       values.emplace_back(value.get<std::string>());
     }

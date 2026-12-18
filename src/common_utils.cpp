@@ -5,6 +5,7 @@
 #include "prometheus/counter.h"
 #include "logger.hpp"
 #include "nlohmann/json.hpp"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <expected>
@@ -164,13 +165,13 @@ void handle_error_with_category(
   if (total_counter != nullptr) {
     total_counter->Increment();
   }
-  for (const auto &[type, counter] : specific_counters) {
-    if (type == error_type) {
-      if (counter != nullptr) {
-        counter->Increment();
-      }
-      return;
+  const auto match = std::ranges::find_if(
+      specific_counters, [&](const auto &p) { return p.first == error_type; });
+  if (match != specific_counters.end()) {
+    if (match->second != nullptr) {
+      match->second->Increment();
     }
+    return;
   }
   if (other_counter != nullptr) {
     other_counter->Increment();

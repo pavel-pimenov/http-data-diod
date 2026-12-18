@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <cstdio>
 #include <nlohmann/json.hpp>
+#include <ranges>
+#include <span>
 #if __has_include(<stacktrace>)
 #include <stacktrace>
 #endif
@@ -70,10 +72,11 @@ void RequestHandler::handle_stacktrace(httplib::Response &res) {
   void *callstack[kMaxBacktraceFrames];
   int frames = backtrace(callstack, kMaxBacktraceFrames);
   nlohmann::json j = nlohmann::json::array();
-  for (int i = 0; i < frames; ++i) {
+  for (const auto &[index, frame] :
+       std::span(callstack, frames) | std::views::enumerate) {
     char buf[kPointerTextLength];
-    snprintf(buf, sizeof(buf), "%p", callstack[i]);
-    j.push_back({{"index", i}, {"address", buf}});
+    snprintf(buf, sizeof(buf), "%p", frame);
+    j.push_back({{"index", index}, {"address", buf}});
   }
   CrashHandler::log_current_stacktrace();
   send_json_response(res, http_status::kOk,

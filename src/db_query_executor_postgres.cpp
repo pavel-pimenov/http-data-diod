@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -199,19 +200,18 @@ struct PostgresQueryExecutor::Impl {
     // Bind parameters as positional $1..$N. The text conversion lives in
     // pg_value_utils so its per-type branches are unit-tested without libpq.
     const auto text_values = pg_value_utils::pg_text_values(params);
-    std::vector<const char *> param_values;
-    std::vector<int> param_lengths;
-    param_values.reserve(text_values.size());
-    param_lengths.reserve(text_values.size());
-    for (const auto &value : text_values) {
-      if (value) {
-        param_values.push_back(value->c_str());
-        param_lengths.push_back(static_cast<int>(value->size()));
-      } else {
-        param_values.push_back(nullptr);
-        param_lengths.push_back(0);
-      }
-    }
+    const auto to_param = [](const auto &v) -> const char * {
+      return v ? v->c_str() : nullptr;
+    };
+    const auto to_len = [](const auto &v) -> int {
+      return v ? static_cast<int>(v->size()) : 0;
+    };
+    const auto param_values =
+        text_values | std::views::transform(to_param) |
+        std::ranges::to<std::vector<const char *>>();
+    const auto param_lengths =
+        text_values | std::views::transform(to_len) |
+        std::ranges::to<std::vector<int>>();
 
     PGresult *res = PQexecParams(
         conn, sql.c_str(), static_cast<int>(param_values.size()), nullptr,

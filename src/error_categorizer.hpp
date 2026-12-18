@@ -81,7 +81,7 @@ inline Enum categorize_by_keywords(
     const std::array<ErrorCategoryRule<Enum>, N> &rules) {
   for (const auto &rule : rules) {
     for (const std::string_view keyword : rule.m_keywords) {
-      if (lower_msg.find(keyword) != std::string::npos) {
+      if (lower_msg.contains(keyword)) {
         return rule.m_type;
       }
     }
