@@ -4,6 +4,7 @@ build_tests
 build-asan
 build-tmp
 profiles
+docker-memory-analysis/
 
 build/makefile
 

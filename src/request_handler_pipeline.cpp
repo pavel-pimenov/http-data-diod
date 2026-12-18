@@ -8,6 +8,7 @@
 #include "metrics_manager.hpp"
 #include "request_data_preparer.hpp"
 #include "response_builder.hpp"
+#include "response_cache.hpp"
 #include "scoped_profiler.hpp"
 #include "sentry_client.hpp"
 #include "stats_logger.hpp"

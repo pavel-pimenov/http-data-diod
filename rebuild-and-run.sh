@@ -89,6 +89,7 @@ echo "  pip index:     ${PIP_INDEX_URL}"
 echo "  base image:    ${L2_BASE_IMAGE}"
 
 ENABLE_ASAN=false
+ENABLE_TSAN=false
 COMPOSE_ARGS=()
 
 for arg in "$@"; do
@@ -96,11 +97,21 @@ for arg in "$@"; do
         --asan)
             ENABLE_ASAN=true
             ;;
+        --tsan)
+            ENABLE_TSAN=true
+            ;;
         *)
             COMPOSE_ARGS+=("$arg")
             ;;
     esac
 done
+
+# TSan needs seccomp=unconfined (see docker-compose.tsan.yml) so the
+# `personality(ADDR_NO_RANDOMIZE)` syscall is allowed. Add the override file
+# to every compose invocation for the TSan build.
+if [ "$ENABLE_TSAN" = true ]; then
+    COMPOSE_ARGS=("-f" "docker-compose.tsan.yml" "${COMPOSE_ARGS[@]}")
+fi
 
 # Docker builds grow the build cache; if the disk is nearly full the
 # apt/cmake steps fail with "not enough free space". Prune the cache
@@ -148,7 +159,7 @@ cp -a src/build/l2-proxy-version.h src/l2-proxy-version.h
 rm -f src/build/l2-proxy
 
 echo "Stopping existing containers..."
-docker compose down --remove-orphans 2>/dev/null || true
+docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} down --remove-orphans 2>/dev/null || true
 
 # Clean up any conflicting containers (e.g., Grafana)
 echo "Cleaning up conflicting containers..."
@@ -183,9 +194,28 @@ if [ "$ENABLE_ASAN" = true ]; then
     echo "  ASAN logs: ./docker-memory-analysis/ (mount /memory-logs)"
     echo "  Memory limits: proxy=${L2_PROXY_MEM_LIMIT} worker=${L2_WORKER_MEM_LIMIT} server=${L2_SERVER_MEM_LIMIT}"
     echo "=============================================="
+elif [ "$ENABLE_TSAN" = true ]; then
+    export ENABLE_TSAN=true
+    export L2_PROXY_DOCKER_TARGET=runtime-tsan
+    export L2_WORKER_DOCKER_TARGET=runtime-tsan
+    # TSan roughly doubles RSS, so raise the per-container memory limits
+    # above the release-mode defaults (1g each). Override via the same env
+    # vars if the host has less/more RAM to spare.
+    export L2_SERVER_MEM_LIMIT="${L2_SERVER_MEM_LIMIT:-3g}"
+    export L2_PROXY_MEM_LIMIT="${L2_PROXY_MEM_LIMIT:-3g}"
+    export L2_WORKER_MEM_LIMIT="${L2_WORKER_MEM_LIMIT:-3g}"
+    mkdir -p docker-memory-analysis
+    echo "=============================================="
+    echo "Building in DEBUG mode with ThreadSanitizer:"
+    echo "  CMake: -DCMAKE_BUILD_TYPE=Debug -DENABLE_TSAN=ON"
+    echo "          (-fsanitize=thread -g -O1)"
+    echo "  TSAN logs: ./docker-memory-analysis/ (mount /memory-logs)"
+    echo "  Memory limits: proxy=${L2_PROXY_MEM_LIMIT} worker=${L2_WORKER_MEM_LIMIT} server=${L2_SERVER_MEM_LIMIT}"
+    echo "=============================================="
 else
     # set to false (not unset): the `set -u` above trips on unbound vars
     export ENABLE_ASAN=false
+    export ENABLE_TSAN=false
     export L2_PROXY_DOCKER_TARGET=runtime
     # Default worker build is plain `runtime` (libpq only, no Oracle OCI
     # client, no gvenzl/oracle-xe image). Set L2_WORKER_DOCKER_TARGET=runtime-db
@@ -373,6 +403,11 @@ if [ "${ENABLE_ASAN:-false}" = true ]; then
     echo "ASan/LSan leak logs:"
     echo "  ls -lah docker-memory-analysis/"
     echo "  grep -R \"SUMMARY: AddressSanitizer\\|LeakSanitizer\" docker-memory-analysis/"
+elif [ "${ENABLE_TSAN:-false}" = true ]; then
+    echo ""
+    echo "TSan data-race logs:"
+    echo "  ls -lah docker-memory-analysis/"
+    echo "  grep -R \"WARNING: ThreadSanitizer\" docker-memory-analysis/"
 fi
 echo "=========================================="
 

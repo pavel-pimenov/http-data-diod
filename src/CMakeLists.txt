@@ -59,6 +59,7 @@ option(L2_PROXY_TEST_PCH "Precompile common headers for unit test targets (nlohm
 # clang-tidy/lint configurations (clang cannot reuse a GCC-built .gch).
 option(L2_PROXY_APP_PCH "Precompile common headers for the l2-proxy target (nlohmann/json, httplib, prometheus, spdlog)" ON)
 option(ENABLE_ASAN "Enable AddressSanitizer + LeakSanitizer" OFF)
+option(ENABLE_TSAN "Enable ThreadSanitizer" OFF)
 option(ENABLE_PROFILER "Enable gperftools heap profiling (links tcmalloc + profiler)" OFF)
 
 # PVS-Studio static analysis
@@ -88,10 +89,30 @@ if(ENABLE_ASAN)
     )
 endif()
 
+if(ENABLE_TSAN)
+    message(STATUS "ThreadSanitizer enabled")
+
+    # More readable sanitizer reports and stack traces
+    set(CMAKE_UNITY_BUILD OFF)
+    message(STATUS "Unity Build disabled for sanitizer build")
+
+    add_compile_options(
+        -fsanitize=thread
+        -fno-omit-frame-pointer
+        -g
+        -O1
+    )
+    add_link_options(
+        -fsanitize=thread
+    )
+endif()
+
 # Bake build mode into a macro so the app can log it at startup
 set(L2_PROXY_BUILD_MODE "release")
 if(ENABLE_ASAN)
     set(L2_PROXY_BUILD_MODE "debug+asan+lsan+ubsan")
+elseif(ENABLE_TSAN)
+    set(L2_PROXY_BUILD_MODE "debug+tsan")
 elseif(ENABLE_PROFILER)
     set(L2_PROXY_BUILD_MODE "release+profiler")
 endif()
@@ -385,7 +406,7 @@ endif()
 
 # Use static libstdc++/libgcc only for non-sanitized builds.
 # Sanitizer runtimes work more reliably with dynamic runtime linkage.
-if(NOT ENABLE_ASAN AND NOT ENABLE_PROFILER)
+if(NOT ENABLE_ASAN AND NOT ENABLE_TSAN AND NOT ENABLE_PROFILER)
     target_link_libraries(l2-proxy PRIVATE
         -static-libgcc
         -static-libstdc++
@@ -537,6 +558,16 @@ if(BUILD_TESTS)
         target_link_options(test_components PRIVATE
             -fsanitize=address
         )
+    elseif(ENABLE_TSAN)
+        target_compile_options(test_components PRIVATE
+            -fsanitize=thread
+            -fno-omit-frame-pointer
+            -g
+            -O1
+        )
+        target_link_options(test_components PRIVATE
+            -fsanitize=thread
+        )
     endif()
     
     # Enable Catch2 test discovery
@@ -574,6 +605,16 @@ if(BUILD_TESTS)
         )
         target_link_options(test_proxy_core PRIVATE
             -fsanitize=address
+        )
+    elseif(ENABLE_TSAN)
+        target_compile_options(test_proxy_core PRIVATE
+            -fsanitize=thread
+            -fno-omit-frame-pointer
+            -g
+            -O1
+        )
+        target_link_options(test_proxy_core PRIVATE
+            -fsanitize=thread
         )
     endif()
     catch_discover_tests(test_proxy_core)

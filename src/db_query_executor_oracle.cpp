@@ -151,11 +151,18 @@ struct OracleQueryExecutor::Impl {
   dpiContext *m_context = nullptr;
   dpiErrorInfo m_error_info{};
   dpiPool *m_pool = nullptr;
+  // Serializes access to m_context/m_pool: they are created on the background
+  // init thread (dpiPool_create can block for a long time) while the main
+  // thread reads them via update_pool_gauges/refresh_pool_gauges. Without a
+  // lock this is a data race (ThreadSanitizer: dpiPool_create vs
+  // update_pool_gauges).
+  mutable std::mutex m_mutex;
 
   explicit Impl(const DbConfig &db, DbExecutorBase *owner)
       : m_db(db), m_owner(owner) {}
 
   ~Impl() {
+    const std::lock_guard<std::mutex> lock(m_mutex);
     if (m_pool) {
       dpiPool_release(m_pool);
     }
@@ -165,6 +172,7 @@ struct OracleQueryExecutor::Impl {
   }
 
   void update_pool_gauges() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_pool) {
       return;
     }
@@ -202,6 +210,10 @@ struct OracleQueryExecutor::Impl {
   // logs at error level only while log_errors is true (the background retries
   // resurface the fatal message as a single warning, not once per attempt).
   bool init(bool log_errors) {
+    if (m_pool) {
+      return true;
+    }
+    const std::lock_guard<std::mutex> lock(m_mutex);
     if (m_pool) {
       return true;
     }

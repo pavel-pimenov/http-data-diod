@@ -1,0 +1,22 @@
+# TSan (ThreadSanitizer) compose override.
+#
+# GCC ThreadSanitizer needs the `personality(ADDR_NO_RANDOMIZE)` syscall to
+# lower ASLR entropy for its shadow-memory mapping. Docker's default seccomp
+# profile blocks it, so TSan aborts with "unable to disable ASLR". This override
+# disables seccomp for the TSan-built services only. It is applied for
+# `./rebuild-and-run.sh --tsan` and is NOT used by the release/production stack.
+#
+# Usage: docker compose -f docker-compose.yml -f docker-compose.tsan.yml up ...
+
+services:
+  l2-proxy:
+    security_opt:
+      - seccomp=unconfined
+
+  l2-worker:
+    security_opt:
+      - seccomp=unconfined
+
+  l2-server:
+    security_opt:
+      - seccomp=unconfined

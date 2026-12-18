@@ -281,6 +281,7 @@ services:
       - ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=0:log_path=/memory-logs/l2-server-asan}
       - LSAN_OPTIONS=${LSAN_OPTIONS:-report_objects=1}
       - UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=0}
+      - TSAN_OPTIONS=${TSAN_OPTIONS:-halt_on_error=0:log_path=/memory-logs/l2-server-tsan}
     healthcheck:
       test: ["CMD", "curl", "-f", "-s", "--max-time", "5", "http://localhost:19092/metrics"]
       interval: 10s
@@ -489,6 +490,7 @@ services:
         APT_MIRROR: "${APT_MIRROR:-}"
         PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
         ENABLE_ASAN: "${ENABLE_ASAN:-false}"
+        ENABLE_TSAN: "${ENABLE_TSAN:-false}"
         ENABLE_PROFILER: "${ENABLE_PROFILER:-false}"
         CACHE_BUST: "${CACHE_BUST:-1}"
     restart: unless-stopped
@@ -635,6 +637,7 @@ services:
       - ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=0:log_path=/memory-logs/l2-proxy-asan}
       - LSAN_OPTIONS=${LSAN_OPTIONS:-report_objects=1}
       - UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=0}
+      - TSAN_OPTIONS=${TSAN_OPTIONS:-halt_on_error=0:log_path=/memory-logs/l2-proxy-tsan}
     networks:
       - l2_network
     healthcheck:
@@ -701,6 +704,7 @@ services:
         APT_MIRROR: "${APT_MIRROR:-}"
         PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
         ENABLE_ASAN: "${ENABLE_ASAN:-false}"
+        ENABLE_TSAN: "${ENABLE_TSAN:-false}"
         ENABLE_PROFILER: "${ENABLE_PROFILER:-false}"
         CACHE_BUST: "${CACHE_BUST:-1}"
     restart: unless-stopped
@@ -832,6 +836,7 @@ services:
       - ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=0:log_path=/memory-logs/l2-worker-asan}
       - LSAN_OPTIONS=${LSAN_OPTIONS:-report_objects=1}
       - UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=0}
+      - TSAN_OPTIONS=${TSAN_OPTIONS:-halt_on_error=0:log_path=/memory-logs/l2-worker-tsan}
     networks:
       - l2_network
     healthcheck:

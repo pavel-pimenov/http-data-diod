@@ -7,6 +7,7 @@
 #include "logger.hpp"
 #include "metrics_manager.hpp"
 #include "nats_client.hpp" // IWYU pragma: keep (NatsClient via shared_ptr needs complete type)
+#include "response_cache.hpp"
 #include "stats_page.hpp"
 #include "url_utils.hpp"
 #include <cstddef>

@@ -143,6 +143,7 @@ RUN if [ ! -f ./l2-proxy-version.h ]; then ./generate_version.sh > ./l2-proxy-ve
 # Use BuildKit cache for CMake and object files
 ARG ENABLE_PROFILER=false
 ARG ENABLE_ASAN=false
+ARG ENABLE_TSAN=false
 # Declared just before its use so changing it only invalidates the build RUN,
 # not the apt-install layers above (an ARG in scope re-keys every later step).
 # CACHE_BUST forces rebuild when changed: bump value or set via env to invalidate cache
@@ -168,6 +169,11 @@ RUN \
         cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug \
               -DENABLE_ASAN=ON \
               -DBUILD_TESTS=OFF ..; \
+    elif [ "$ENABLE_TSAN" = "true" ]; then \
+        echo "Build mode: DEBUG + ThreadSanitizer -fsanitize=thread" && \
+        cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+              -DENABLE_TSAN=ON \
+              -DBUILD_TESTS=OFF ..; \
     elif [ "$ENABLE_PROFILER" = "true" ]; then \
         echo "Build mode: RelWithDebInfo + gperftools heap profiler" && \
         cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -181,7 +187,7 @@ RUN \
     fi && \
     echo "=== cmake configure done ===" && \
     _T1=$(date +%s) && \
-    NINJA_JOBS=$(nproc); if [ "$ENABLE_ASAN" = "true" ]; then NINJA_JOBS=2; fi; echo "ninja jobs: $NINJA_JOBS (nproc $(nproc))" && \
+    NINJA_JOBS=$(nproc); if [ "$ENABLE_ASAN" = "true" ] || [ "$ENABLE_TSAN" = "true" ]; then NINJA_JOBS=2; fi; echo "ninja jobs: $NINJA_JOBS (nproc $(nproc))" && \
     ninja -j$NINJA_JOBS && \
     _T2=$(date +%s) && \
     echo "=== build timing ===" && \
@@ -468,6 +474,19 @@ RUN \
 
 ENV ASAN_OPTIONS=detect_leaks=1:halt_on_error=0:log_path=/memory-logs/asan
 ENV LSAN_OPTIONS=report_objects=1
+
+# Runtime stage with ThreadSanitizer support
+FROM runtime-base AS runtime-tsan
+
+RUN \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+    libtsan2 \
+    && apt-get clean \
+    && rm -rf /tmp/*
+
+ENV TSAN_OPTIONS=halt_on_error=0:log_path=/memory-logs/tsan:report_signal_count=0
+ENV L2_DISABLE_ASLR=true
 
 # runtime-db is kept as an alias of runtime: the Oracle OCI client is now baked
 # into the shared runtime-base, so any mode (proxy/worker/server) of the single
