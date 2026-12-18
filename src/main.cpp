@@ -237,6 +237,15 @@ std::unique_ptr<MetricsExposer> create_metrics_exposer(
   return exposer;
 }
 
+// Registers a dynamic-label family on the exposer when it is non-null.
+template <typename T>
+void register_if_present(MetricsExposer &exposer,
+                         const std::shared_ptr<DynamicLabeledFamily<T>> &f) {
+  if (f) {
+    exposer.register_collectable(f);
+  }
+}
+
 std::unique_ptr<StatsLogger> start_stats_logging(AppContext &app_ctx) {
   auto sl = std::make_unique<StatsLogger>(app_ctx, g_shutdown_flag);
   sl->start_periodic_logging();
@@ -249,6 +258,15 @@ void refresh_crash_dumps(AppContext &app_ctx) {
   }
   app_ctx.m_crash_dumps->Set(static_cast<double>(
       crash_dump_counter::count_files(app_ctx.m_crash_dump_dir)));
+}
+
+// Builds the per-mode metrics exposer (registry + common + crash-dump hook).
+std::unique_ptr<MetricsExposer> make_mode_exposer(
+    int port, const std::shared_ptr<prometheus::Registry> &registry,
+    AppContext &app_ctx) {
+  return create_metrics_exposer(port, registry, app_ctx.m_common_registry,
+                                app_ctx.m_metrics_render_duration,
+                                [&app_ctx] { refresh_crash_dumps(app_ctx); });
 }
 
 // Response accounting shared by the proxy and server HTTP servers: every
@@ -270,36 +288,21 @@ void run_proxy(AppContext &app_ctx) {
   // AppContext stays constructible in unit tests without the NATS library.
   // Exposer first: :19090/metrics stays up while init_proxy_components blocks
   // on NATS connect; per-IP/client collectors register below once created.
-  auto exposer =
-      create_metrics_exposer(service_port::kProxyMetrics,
-                             app_ctx.m_proxy_registry,
-                             app_ctx.m_common_registry,
-                             app_ctx.m_metrics_render_duration,
-                             [&app_ctx] { refresh_crash_dumps(app_ctx); });
+  auto exposer = make_mode_exposer(service_port::kProxyMetrics,
+                                   app_ctx.m_proxy_registry, app_ctx);
 
   init_proxy_components(app_ctx);
 
   auto stats_logger = start_stats_logging(app_ctx);
   RequestHandler request_handler(app_ctx, *stats_logger);
 
-  if (app_ctx.m_proxy.m_per_ip_metrics_collector) {
-    exposer->register_collectable(app_ctx.m_proxy.m_per_ip_metrics_collector);
-  }
-
-  if (app_ctx.m_proxy.m_per_client_id_metrics_collector) {
-    exposer->register_collectable(
-        app_ctx.m_proxy.m_per_client_id_metrics_collector);
-  }
-
-  if (app_ctx.m_proxy.m_per_client_id_duplicate_collector) {
-    exposer->register_collectable(
-        app_ctx.m_proxy.m_per_client_id_duplicate_collector);
-  }
-
-  if (app_ctx.m_proxy.m_per_client_id_latency_collector) {
-    exposer->register_collectable(
-        app_ctx.m_proxy.m_per_client_id_latency_collector);
-  }
+  register_if_present(*exposer, app_ctx.m_proxy.m_per_ip_metrics_collector);
+  register_if_present(*exposer,
+                      app_ctx.m_proxy.m_per_client_id_metrics_collector);
+  register_if_present(*exposer,
+                      app_ctx.m_proxy.m_per_client_id_duplicate_collector);
+  register_if_present(*exposer,
+                      app_ctx.m_proxy.m_per_client_id_latency_collector);
 
   Logger::info("C++ DMZ Proxy listening on {}://0.0.0.0:{}",
                app_ctx.m_config.m_proxy.m_protocol,
@@ -341,12 +344,8 @@ void run_proxy(AppContext &app_ctx) {
 void run_worker(AppContext &app_ctx) {
   auto stats_logger = start_stats_logging(app_ctx);
 
-  auto exposer =
-      create_metrics_exposer(service_port::kWorkerMetrics,
-                             app_ctx.m_worker_registry,
-                             app_ctx.m_common_registry,
-                             app_ctx.m_metrics_render_duration,
-                             [&app_ctx] { refresh_crash_dumps(app_ctx); });
+  auto exposer = make_mode_exposer(service_port::kWorkerMetrics,
+                                   app_ctx.m_worker_registry, app_ctx);
 
   L2Worker worker(app_ctx);
 
@@ -409,12 +408,8 @@ void run_worker(AppContext &app_ctx) {
 void run_db_spider(AppContext &app_ctx) {
   auto stats_logger = start_stats_logging(app_ctx);
 
-  auto exposer =
-      create_metrics_exposer(service_port::kSpiderMetrics,
-                             app_ctx.m_spider_registry,
-                             app_ctx.m_common_registry,
-                             app_ctx.m_metrics_render_duration,
-                             [&app_ctx] { refresh_crash_dumps(app_ctx); });
+  auto exposer = make_mode_exposer(service_port::kSpiderMetrics,
+                                   app_ctx.m_spider_registry, app_ctx);
 
   DbSpider spider(app_ctx);
 
@@ -471,10 +466,8 @@ void run_l2_server(AppContext &app_ctx) {
 
   ServerHandler server_handler(app_ctx);
 
-  auto exposer = create_metrics_exposer(
-      service_port::kServerMetrics, app_ctx.m_server_registry,
-      app_ctx.m_common_registry, app_ctx.m_metrics_render_duration,
-      [&app_ctx] { refresh_crash_dumps(app_ctx); });
+  auto exposer = make_mode_exposer(service_port::kServerMetrics,
+                                   app_ctx.m_server_registry, app_ctx);
 
   Logger::info("C++ L2 Server listening on {}://0.0.0.0:{}",
                app_ctx.m_config.m_server.m_protocol,

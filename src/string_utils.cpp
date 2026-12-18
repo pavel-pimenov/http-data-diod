@@ -20,3 +20,13 @@
   }
   return std::string(s.substr(0, end));
 } // LCOV_EXCL_LINE
+
+[[nodiscard]] std::string sanitize_filename(std::string_view s) {
+  const auto allowed = [](const char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+  };
+  return s | std::views::transform([&](const char c) {
+           return allowed(c) ? c : '_';
+         }) | std::ranges::to<std::string>();
+} // LCOV_EXCL_LINE

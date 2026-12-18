@@ -123,6 +123,11 @@ private:
                                const std::string &response_json,
                                const NatsHeaders *headers = nullptr) const;
 
+  // Single NATS publish attempt (header or plain); returns the status.
+  natsStatus publish_once(const std::string &reply_to,
+                          const std::string &payload,
+                          const NatsHeaders *headers) const;
+
   bool validate_l2_server_access(const std::string &path,
                                  std::string &selected_url);
   // Counts one retry outcome of the L2 call loop ("retried"/"exhausted").

@@ -578,53 +578,18 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
 
   natsStatus status = NATS_OK;
   try {
-    status = headers
-                 ? m_clients.m_nats_client->publish_with_headers_status(
-                       reply_to, send_payload, *headers)
-                 : m_clients.m_nats_client->publish_status(reply_to,
-                                                           send_payload);
-  } catch (const std::exception &e) {
-    Logger::error("NATS publish to '{}' threw: {}", reply_to, e.what());
-    m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
-        .Add({{"status", "other"}})
-        .Increment();
-    return;
-  }
-
-  if (status == NATS_OK) {
-    Logger::debug("NATS response sent to: {}, size: {}", reply_to,
-                  send_payload.size());
-    return;
-  }
-
-  // An oversized response the broker refuses (NATS_MAX_PAYLOAD) must NOT be
-  // retried (it will never fit) and must NOT tear the connection down — the
-  // connection is healthy, only this single message is too large. Log it,
-  // count it, and drop the message: retrying 3x on a dead payload is what made
-  // the worker stall in the payload-exceeded incident.
-  if (status == NATS_MAX_PAYLOAD) {
-    Logger::error(
-        "NATS response rejected: payload exceeds the broker max_payload "
-        "limit, dropping message (reply_to={}, size={})",
-        reply_to, send_payload.size());
-    m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
-        .Add({{"status", "max_payload"}})
-        .Increment();
-    return;
-  }
-
-  // Connection-level / transient failures: retry a bounded number of times.
-  for (int attempt = 0; attempt < kSendMaxRetries; ++attempt) {
-    status = headers
-                 ? m_clients.m_nats_client->publish_with_headers_status(
-                       reply_to, send_payload, *headers)
-                 : m_clients.m_nats_client->publish_status(reply_to,
-                                                           send_payload);
+    status = publish_once(reply_to, send_payload, headers);
     if (status == NATS_OK) {
       Logger::debug("NATS response sent to: {}, size: {}", reply_to,
                     send_payload.size());
       return;
     }
+
+    // An oversized response the broker refuses (NATS_MAX_PAYLOAD) must NOT be
+    // retried (it will never fit) and must NOT tear the connection down — the
+    // connection is healthy, only this single message is too large. Log it,
+    // count it, and drop the message: retrying 3x on a dead payload is what
+    // made the worker stall in the payload-exceeded incident.
     if (status == NATS_MAX_PAYLOAD) {
       Logger::error(
           "NATS response rejected: payload exceeds the broker max_payload "
@@ -636,19 +601,56 @@ void L2Worker::send_nats_response_impl(const std::string &reply_to,
       return;
     }
 
-    Logger::warn("NATS publish attempt {}/{} failed to '{}': {}", attempt + 1,
-                 kSendMaxRetries, reply_to, natsStatus_GetText(status));
-    if (attempt < kSendMaxRetries - 1) {
-      std::this_thread::sleep_for(
-          std::chrono::milliseconds(kSendRetryDelayMs));
-    }
-  }
+    // Connection-level / transient failures: retry a bounded number of times.
+      for (int attempt = 0; attempt < kSendMaxRetries; ++attempt) {
+        status = publish_once(reply_to, send_payload, headers);
+        if (status == NATS_OK) {
+          Logger::debug("NATS response sent to: {}, size: {}", reply_to,
+                        send_payload.size());
+          return;
+        }
+        if (status == NATS_MAX_PAYLOAD) {
+          Logger::error(
+              "NATS response rejected: payload exceeds the broker max_payload "
+              "limit, dropping message (reply_to={}, size={})",
+              reply_to, send_payload.size());
+          m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+              .Add({{"status", "max_payload"}})
+              .Increment();
+          return;
+        }
 
-  m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
-      .Add({{"status", "other"}})
-      .Increment();
-  Logger::error("NATS response delivery failed after {} attempts to: {}",
-                kSendMaxRetries, reply_to);
+        Logger::warn("NATS publish attempt {}/{} failed to '{}': {}",
+                     attempt + 1, kSendMaxRetries, reply_to,
+                     natsStatus_GetText(status));
+        if (attempt < kSendMaxRetries - 1) {
+          std::this_thread::sleep_for(
+              std::chrono::milliseconds(kSendRetryDelayMs));
+        }
+      }
+
+      m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+          .Add({{"status", "other"}})
+          .Increment();
+      Logger::error("NATS response delivery failed after {} attempts to: {}",
+                    kSendMaxRetries, reply_to);
+  } catch (const std::exception &e) {
+    Logger::error("NATS publish to '{}' threw: {}", reply_to, e.what());
+    m_ctx.m_worker.m_metrics->m_nats_publish_errors_total
+        .Add({{"status", "other"}})
+        .Increment();
+  }
+}
+
+// Single NATS publish attempt (header or plain); returns the status. Exceptions
+// propagate to the caller (send_nats_response_impl) which handles them.
+natsStatus L2Worker::publish_once(const std::string &reply_to,
+                                  const std::string &payload,
+                                  const NatsHeaders *headers) const {
+  return headers
+             ? m_clients.m_nats_client->publish_with_headers_status(
+                   reply_to, payload, *headers)
+             : m_clients.m_nats_client->publish_status(reply_to, payload);
 }
 
 void L2Worker::process_db_query_from_nats(const std::string &request_json,

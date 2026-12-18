@@ -125,6 +125,11 @@ private:
                          httplib::Response &res) const;
   static void handle_stacktrace(httplib::Response &res);
   void handle_health_ready(httplib::Response &res);
+  // Serves a debug report or answers 404 when the backing store is absent in
+  // the current mode ("not supported here" vs. "empty report").
+  void serve_report_or_404(httplib::Response &res, bool available,
+                           std::string_view not_found_msg,
+                           const std::function<nlohmann::json()> &report) const;
   void handle_duplicates(httplib::Response &res) const;
   void handle_response_cache(httplib::Response &res) const;
 

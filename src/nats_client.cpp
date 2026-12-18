@@ -112,6 +112,21 @@ void nats_message_callback(natsConnection *nc, natsSubscription *sub,
   }
   natsMsg_Destroy(msg);
 }
+
+// Reads the connection's last (TLS/IO) error text, if any, as a
+// "; last error: ..." suffix to append to a status message.
+std::string nats_last_error_suffix(natsConnection *nc) {
+  std::string conn_detail;
+  if (nc != nullptr) {
+    std::array<char, 512> err_buf{};
+    if (natsConnection_ReadLastError(nc, err_buf.data(), err_buf.size()) ==
+            NATS_OK &&
+        err_buf[0] != '\0') {
+      conn_detail = std::string("; last error: ") + err_buf.data();
+    }
+  }
+  return conn_detail;
+}
 } // namespace
 
 NatsClient::NatsClient(const NatsConfig &cfg)
@@ -245,15 +260,7 @@ bool NatsClient::connect(int max_attempts) {
       // The NATS connection object may carry the underlying (TLS/IO) reason
       // that natsConnection_Connect() swallowed into a generic status; read it
       // so the operator sees *why* the handshake/connect stalled.
-      std::string conn_detail;
-      if (m_connection.m_conn != nullptr) {
-        std::array<char, 512> err_buf{};
-        if (natsConnection_ReadLastError(m_connection.m_conn, err_buf.data(),
-                                         err_buf.size()) == NATS_OK &&
-            err_buf[0] != '\0') {
-          conn_detail = std::string("; last error: ") + err_buf.data();
-        }
-      }
+      const std::string conn_detail = nats_last_error_suffix(m_connection.m_conn);
       set_last_error("Failed to connect to NATS server: " + url + ": " +
                      status_text + conn_detail +
                      (hint.empty() ? "" : " (" + hint + ")"));
@@ -477,15 +484,7 @@ void NatsClient::on_reconnected(natsConnection *nc) {
 
 void NatsClient::on_async_nats_error(natsStatus err, natsConnection *nc) {
   const std::string error_text = nats_status_text(err);
-  std::string conn_detail;
-  if (nc != nullptr) {
-    std::array<char, 512> err_buf{};
-    if (natsConnection_ReadLastError(nc, err_buf.data(), err_buf.size()) ==
-            NATS_OK &&
-        err_buf[0] != '\0') {
-      conn_detail = std::string("; last error: ") + err_buf.data();
-    }
-  }
+  const std::string conn_detail = nats_last_error_suffix(nc);
   const std::string full = "asynchronous NATS error: " + error_text + conn_detail;
   if (!m_state.m_shutdown.load(std::memory_order_acquire)) {
     set_error(full);

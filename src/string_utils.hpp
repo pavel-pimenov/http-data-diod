@@ -18,4 +18,9 @@
 [[nodiscard]] std::string trim_trailing(std::string_view s,
                                         std::string_view chars = "\r\n");
 
+// Replaces every byte of `s` that is not file-name-safe (ASCII alnum, '_', '-'
+// or '.') with '_'. Centralises the sanitizer that DbSpider applies to db/query
+// names when building output file names.
+[[nodiscard]] std::string sanitize_filename(std::string_view s);
+
 #endif // STRING_UTILS_HPP

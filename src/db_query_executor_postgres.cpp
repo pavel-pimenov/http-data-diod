@@ -244,6 +244,24 @@ struct PostgresQueryExecutor::Impl {
   }
 };
 
+namespace {
+// Builds a single result row as a json array from a PGresult, converting NULL
+// cells to null and typed cells via pg_value_utils.
+json build_pg_row(PGresult *res, int row, int num_fields) {
+  json r = json::array();
+  for (int c = 0; c < num_fields; ++c) {
+    if (PQgetisnull(res, row, c)) {
+      r.push_back(nullptr);
+      continue;
+    }
+    const auto oid = static_cast<uint32_t>(PQftype(res, c));
+    r.push_back(pg_value_utils::pg_value(oid, PQgetvalue(res, row, c),
+                                         PQgetlength(res, row, c)));
+  }
+  return r;
+}
+} // namespace
+
 PostgresQueryExecutor::PostgresQueryExecutor(DbConfig db)
     : DbExecutorBase(std::move(db)),
       m_impl(std::make_unique<Impl>(m_db, this)) {}
@@ -301,17 +319,7 @@ json PostgresQueryExecutor::execute_query(const std::string &sql,
 
   DbRowCollector rows(static_cast<size_t>(max_rows));
   for (int r = 0; r < num_tuples; ++r) {
-    json row = json::array();
-    for (int c = 0; c < num_fields; ++c) {
-      if (PQgetisnull(res, r, c)) {
-        row.push_back(nullptr);
-        continue;
-      }
-      const auto oid = static_cast<uint32_t>(PQftype(res, c));
-      row.push_back(pg_value_utils::pg_value(
-          oid, PQgetvalue(res, r, c), PQgetlength(res, r, c)));
-    }
-    if (!rows.try_add(std::move(row))) {
+    if (!rows.try_add(build_pg_row(res, r, num_fields))) {
       break;
     }
   }
@@ -354,17 +362,7 @@ int PostgresQueryExecutor::stream_query(const std::string &sql,
     if (max_rows > 0 && row_count >= max_rows) {
       break;
     }
-    json row = json::array();
-    for (int c = 0; c < num_fields; ++c) {
-      if (PQgetisnull(res, r, c)) {
-        row.push_back(nullptr);
-        continue;
-      }
-      const auto oid = static_cast<uint32_t>(PQftype(res, c));
-      row.push_back(pg_value_utils::pg_value(
-          oid, PQgetvalue(res, r, c), PQgetlength(res, r, c)));
-    }
-    if (!row_cb(std::move(row))) {
+    if (!row_cb(build_pg_row(res, r, num_fields))) {
       break;
     }
     ++row_count;

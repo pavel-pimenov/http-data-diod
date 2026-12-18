@@ -3,6 +3,7 @@
 #include "db_query_utils.hpp"
 #include "json_utils.hpp"
 #include "logger.hpp"
+#include "string_utils.hpp"
 #include "time_utils.hpp"
 #include <chrono>
 #include <cstdio>
@@ -93,16 +94,6 @@ int DbSpider::stream_output(Config::Spider::Db &db,
                             const Config::Spider::DbQuery &query) {
   std::ofstream out;
   std::string path;
-  // Sanitize query/db names into file-name-safe segments.
-  auto safe = [](const std::string &s) {
-    auto allowed = [](const char c) {
-      return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-             (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
-    };
-    return s | std::views::transform([&](const char c) {
-             return allowed(c) ? c : '_';
-           }) | std::ranges::to<std::string>();
-  };
   // Writes a small error JSON object (instead of a row stream) into the file.
   auto write_error = [&](int code, const std::string &message) {
     out.close();
@@ -122,7 +113,8 @@ int DbSpider::stream_output(Config::Spider::Db &db,
   try {
     std::filesystem::create_directories(m_ctx.m_config.m_spider.m_output_dir);
     path = std::filesystem::path(m_ctx.m_config.m_spider.m_output_dir) /
-           (safe(db.m_name) + "_" + safe(query.m_name) + ".json");
+           (sanitize_filename(db.m_name) + "_" +
+            sanitize_filename(query.m_name) + ".json");
     out.open(path);
     if (!out.is_open()) {
       Logger::error("DB spider: failed to open output file '{}'", path);

@@ -129,24 +129,27 @@ void RequestHandler::handle_duplicates(httplib::Response &res) const {
   // Stored body samples may be binary (raw-body pass-through mode), which is
   // not valid UTF-8: replace undecodable bytes instead of throwing out of the
   // handler.
-  if (!m_ctx.m_proxy.m_duplicate_detector) {
-    set_json_error_response(res, http_status::kNotFound,
-                            "duplicate detection not available in this mode");
-    return;
-  }
-  send_json_response_replacing(res, http_status::kOk,
-                               m_ctx.m_proxy.m_duplicate_detector->report());
+  serve_report_or_404(res, m_ctx.m_proxy.m_duplicate_detector != nullptr,
+                      "duplicate detection not available in this mode",
+                      [&] { return m_ctx.m_proxy.m_duplicate_detector->report(); });
 }
 
 void RequestHandler::handle_response_cache(httplib::Response &res) const {
   // Simple report of the proxy POST response cache. When the cache is absent
   // (non-proxy mode) or disabled this endpoint answers 404 so callers can
   // distinguish "not supported here" from "empty cache".
-  if (!m_ctx.m_proxy.m_response_cache) {
+  serve_report_or_404(res, m_ctx.m_proxy.m_response_cache != nullptr,
+                      "response cache not available in this mode",
+                      [&] { return m_ctx.m_proxy.m_response_cache->report(); });
+}
+
+void RequestHandler::serve_report_or_404(
+    httplib::Response &res, bool available, std::string_view not_found_msg,
+    const std::function<nlohmann::json()> &report) const {
+  if (!available) {
     set_json_error_response(res, http_status::kNotFound,
-                            "response cache not available in this mode");
+                            std::string(not_found_msg));
     return;
   }
-  send_json_response_replacing(res, http_status::kOk,
-                               m_ctx.m_proxy.m_response_cache->report());
+  send_json_response_replacing(res, http_status::kOk, report());
 }
