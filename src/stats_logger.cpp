@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "duplicate_detector.hpp"
 #include "logger.hpp"
+#include "response_cache.hpp"
 #include <atomic>
 #include <cstdint>
 #include <stop_token>
@@ -97,6 +98,11 @@ void StatsLogger::start_periodic_logging() {
               static_cast<double>(
                   m_app_ctx.m_proxy.m_duplicate_detector
                       ->per_client_count_size()));
+        }
+        if (m_app_ctx.m_proxy.m_response_cache) {
+          m_app_ctx.m_proxy.m_metrics->m_response_cache_entries.Set(
+              static_cast<double>(
+                  m_app_ctx.m_proxy.m_response_cache->size()));
         }
         Logger::info("Statistics - NATS Requests: {}, NATS Errors: {}",
                      s.m_nats_requests, s.m_nats_errors);

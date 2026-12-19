@@ -12,6 +12,7 @@
 #include <exception>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <nats/status.h>
 #include <memory>
 #include <mutex>
@@ -38,6 +39,15 @@ constexpr std::size_t kNatsUrlMaxLength = 256;
 std::string nats_status_text(natsStatus status) {
   const char *text = natsStatus_GetText(status);
   return text ? text : "unknown NATS error";
+}
+
+natsStatus publish_raw(natsConnection *conn, const std::string &subject,
+                       std::string_view data) {
+  if (data.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    return NATS_MAX_PAYLOAD;
+  }
+  return natsConnection_Publish(conn, subject.c_str(), data.data(),
+                                static_cast<int>(data.size()));
 }
 
 // Builds a configuration hint when a NATS connect fails, so the operator sees
@@ -616,6 +626,11 @@ NatsClient::prepare_message_with_headers(std::string_view subject,
                                          const NatsHeaders &headers,
                                          const std::string &operation,
                                          const std::string &message_kind) {
+  if (data.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    set_last_error(std::format("NATS {} too large for subject '{}'",
+                               message_kind, subject));
+    return std::nullopt;
+  }
   if (!ensure_connected()) {
     return std::nullopt;
   }
@@ -701,16 +716,26 @@ NatsClient::request_impl(std::string_view subject, std::string_view data,
     const char *compression = nullptr;
     s = natsMsgHeader_Get(reply, NatsContract::kCompressionHeader,
                           &compression);
-    if (s == NATS_OK && compression) {
-      const auto algo = nats_compression::from_string(compression);
+    if (s == NATS_OK && compression && compression[0] != '\0') {
+      const std::string compression_mode(compression);
+      const auto algo = nats_compression::from_string(compression_mode);
       if (algo != nats_compression::Algorithm::kNone) {
         try {
           result.m_data =
               nats_compression::decompress(algo, result.m_data);
         } catch (const std::exception &e) {
-          Logger::warn("Failed to decompress NATS reply for subject '{}': {}",
-                       subject, e.what());
+          natsMsg_Destroy(reply);
+          Logger::warn("Failed to decompress NATS reply for subject '{}' "
+                       "(compression={}): {}",
+                       subject, compression_mode, e.what());
+          return std::nullopt;
         }
+      } else if (compression_mode != "none") {
+        natsMsg_Destroy(reply);
+        Logger::warn("Unknown X-Compression '{}' in NATS reply for subject "
+                     "'{}'; dropping reply",
+                     compression_mode, subject);
+        return std::nullopt;
       }
     }
   }
@@ -744,12 +769,15 @@ bool NatsClient::publish(std::string_view subject, std::string_view data) {
   }
 
   const std::string subject_str(subject);
-  const std::string data_str(data);
-  natsStatus const s =
-      natsConnection_PublishString(conn, subject_str.c_str(), data_str.c_str());
+  natsStatus const s = publish_raw(conn, subject_str, data);
   if (s != NATS_OK) {
-    mark_disconnected(std::format("publish failed for subject '{}': {}",
-                                  subject, nats_status_text(s)));
+    const std::string error = std::format(
+        "publish failed for subject '{}': {}", subject, nats_status_text(s));
+    if (s == NATS_MAX_PAYLOAD) {
+      set_last_error(error);
+    } else {
+      mark_disconnected(error);
+    }
     return false;
   }
 
@@ -766,14 +794,30 @@ natsStatus NatsClient::publish_status(std::string_view subject,
     return NATS_NO_SERVER;
   }
   const std::string subject_str(subject);
-  const std::string data_str(data);
-  return natsConnection_PublishString(conn, subject_str.c_str(),
-                                      data_str.c_str());
+  const natsStatus s = publish_raw(conn, subject_str, data);
+  if (s != NATS_OK) {
+    const std::string error = std::format(
+        "publish_status failed for subject '{}': {}", subject,
+        nats_status_text(s));
+    if (s == NATS_MAX_PAYLOAD) {
+      set_last_error(error);
+    } else {
+      mark_disconnected(error);
+    }
+  }
+  return s;
 }
 
 natsStatus NatsClient::publish_with_headers_status(
     std::string_view subject, std::string_view data,
     const NatsHeaders &headers) {
+  if (data.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    set_last_error(
+        std::format("publish_with_headers_status payload too large for "
+                    "subject '{}'",
+                    subject));
+    return NATS_MAX_PAYLOAD;
+  }
   const auto prepared = prepare_message_with_headers(
       subject, data, headers, "publish_with_headers_status", "message");
   if (!prepared) {
@@ -781,6 +825,16 @@ natsStatus NatsClient::publish_with_headers_status(
   }
   const natsStatus s = natsConnection_PublishMsg(prepared->m_conn, prepared->m_msg);
   natsMsg_Destroy(prepared->m_msg);
+  if (s != NATS_OK) {
+    const std::string error = std::format(
+        "publish_with_headers_status failed for subject '{}': {}", subject,
+        nats_status_text(s));
+    if (s == NATS_MAX_PAYLOAD) {
+      set_last_error(error);
+    } else {
+      mark_disconnected(error);
+    }
+  }
   return s;
 }
 
@@ -943,6 +997,12 @@ bool NatsClient::set_msg_headers(natsMsg *msg, const NatsHeaders &headers,
 bool NatsClient::publish_with_headers(std::string_view subject,
                                       std::string_view data,
                                       const NatsHeaders &headers) {
+  if (data.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    set_last_error(std::format("publish_with_headers payload too large for "
+                               "subject '{}'",
+                               subject));
+    return false;
+  }
   const auto prepared = prepare_message_with_headers(
       subject, data, headers, "publish_with_headers", "message");
   if (!prepared) {
@@ -954,8 +1014,14 @@ bool NatsClient::publish_with_headers(std::string_view subject,
   natsMsg_Destroy(prepared->m_msg);
 
   if (s != NATS_OK) {
-    mark_disconnected("publish_with_headers failed for subject '" +
-                      std::string(subject) + "': " + nats_status_text(s));
+    const std::string error =
+        "publish_with_headers failed for subject '" + std::string(subject) +
+        "': " + nats_status_text(s);
+    if (s == NATS_MAX_PAYLOAD) {
+      set_last_error(error);
+    } else {
+      mark_disconnected(error);
+    }
     return false;
   }
 

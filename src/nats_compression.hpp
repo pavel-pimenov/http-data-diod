@@ -4,6 +4,8 @@
 #include <zlib.h>
 #include <zstd.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -11,6 +13,11 @@
 #include <vector>
 
 namespace nats_compression {
+
+// Upper bound on a decompressed NATS payload (defence against decompression
+// bombs / corrupt frames advertising a huge output size).
+inline constexpr std::size_t kMaxDecompressedBytes =
+    256u * 1024u * 1024u;
 
 enum class Algorithm {
   kNone,
@@ -29,7 +36,8 @@ enum class Algorithm {
   return Algorithm::kNone;
 }
 
-// Human-readable label used for the X-Compression header.
+// Human-readable label used for the X-Compression header. The "gzip" label is
+// kept for wire compatibility; the payload format is zlib (compress2).
 [[nodiscard]] inline std::string_view to_label(Algorithm algo) {
   switch (algo) {
   case Algorithm::kGzip:
@@ -83,16 +91,20 @@ enum class Algorithm {
     return std::string(data);
   }
   if (algo == Algorithm::kGzip) {
-    // zlib's compress2 produces the raw DEFLATE stream (no gzip wrapper);
-    // uncompress() is the matching inverse.
-    uLongf src_len = static_cast<uLongf>(data.size());
-    // A generous output bound; grow on Z_BUF_ERROR.
-    uLongf out_len = src_len * 2 + 16;
-    std::vector<Bytef> out(out_len);
+    // The "gzip" mode uses zlib's compress2/uncompress pair (zlib-wrapped
+    // DEFLATE, RFC 1950) rather than a gzip wrapper (RFC 1952).
+    const uLong src_len = static_cast<uLong>(data.size());
+    const std::size_t initial_capacity = std::clamp<std::size_t>(
+        data.size() * 2u + 16u, 64u, kMaxDecompressedBytes);
+    std::vector<Bytef> out(initial_capacity);
+    uLongf out_len = static_cast<uLongf>(out.size());
     int rc = uncompress(out.data(), &out_len,
                         reinterpret_cast<const Bytef *>(data.data()), src_len);
-    if (rc == Z_BUF_ERROR) {
-      out.resize(out_len * 2);
+    while (rc == Z_BUF_ERROR && out.size() < kMaxDecompressedBytes) {
+      const std::size_t next_capacity =
+          std::min(out.size() * 2u, kMaxDecompressedBytes);
+      out.resize(next_capacity);
+      out_len = static_cast<uLongf>(out.size());
       rc = uncompress(out.data(), &out_len,
                       reinterpret_cast<const Bytef *>(data.data()), src_len);
     }
@@ -108,6 +120,10 @@ enum class Algorithm {
   if (bound == ZSTD_CONTENTSIZE_ERROR ||
       bound == ZSTD_CONTENTSIZE_UNKNOWN) {
     throw std::runtime_error("zstd decompression: unknown frame content size");
+  }
+  if (bound > kMaxDecompressedBytes) {
+    throw std::runtime_error(
+        "zstd decompression: content size exceeds the decompression limit");
   }
   std::vector<char> out(bound);
   const size_t rc =

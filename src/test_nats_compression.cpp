@@ -50,6 +50,23 @@ TEST_CASE("gzip compresses repetitive payload") {
   REQUIRE(decompress(Algorithm::kGzip, compressed) == payload);
 }
 
+TEST_CASE("gzip decompresses a large repetitive payload (buffer growth)") {
+  const std::string payload(300000, 'a');
+  const std::string compressed = compress(Algorithm::kGzip, payload);
+  REQUIRE(compressed.size() * 100 < payload.size());
+  REQUIRE(decompress(Algorithm::kGzip, compressed) == payload);
+}
+
+TEST_CASE("gzip round-trips poorly compressible payload") {
+  std::string payload;
+  payload.reserve(4096);
+  for (int i = 0; i < 4096; ++i) {
+    payload.push_back(static_cast<char>((i * 131 + 17) & 0xff));
+  }
+  const std::string compressed = compress(Algorithm::kGzip, payload);
+  REQUIRE(decompress(Algorithm::kGzip, compressed) == payload);
+}
+
 TEST_CASE("zstd compresses repetitive payload") {
   const std::string payload(4000, 'a');
   const std::string compressed = compress(Algorithm::kZstd, payload);

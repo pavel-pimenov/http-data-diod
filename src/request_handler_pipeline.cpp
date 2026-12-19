@@ -17,6 +17,8 @@
 #include "trace_logger.hpp"
 #include "tracing_helpers.hpp"
 #include "url_utils.hpp"
+#include <algorithm>
+#include <array>
 #include <format>
 #include <regex>
 #include <string>
@@ -29,6 +31,50 @@ struct ActiveClientTracker {
   explicit ActiveClientTracker(StatsLogger &logger) : m_stats_logger(logger) {}
   ~ActiveClientTracker() { m_stats_logger.decrement_active_clients(); }
 };
+
+namespace {
+
+void append_length_prefixed(std::string &out, std::string_view field) {
+  out.append(std::to_string(field.size()));
+  out.push_back(':');
+  out.append(field);
+}
+
+std::string build_cache_headers_fingerprint(const httplib::Headers &headers) {
+  const auto &skip = HeaderUtils::get_default_skip_headers();
+  // Per-request tracing/correlation headers are forwarded to the backend but
+  // change on every request; hashing them would make every POST a cache MISS.
+  static constexpr std::array<std::string_view, 4> kVolatileHeaders = {
+      "traceparent", "tracestate", "x-request-id", "x-correlation-id"};
+  std::vector<std::pair<std::string, std::string>> entries;
+  entries.reserve(headers.size());
+  for (const auto &[name, value] : headers) {
+    const std::string lower_name = to_lower(name);
+    if (skip.contains(lower_name) ||
+        std::find(kVolatileHeaders.begin(), kVolatileHeaders.end(),
+                  lower_name) != kVolatileHeaders.end()) {
+      continue;
+    }
+    entries.emplace_back(lower_name, value);
+  }
+  std::sort(entries.begin(), entries.end());
+  std::string canonical;
+  for (const auto &[name, value] : entries) {
+    append_length_prefixed(canonical, name);
+    append_length_prefixed(canonical, value);
+  }
+  return compute_sha256_hex(canonical);
+}
+
+void update_response_cache_entries_gauge(AppContext &ctx) {
+  if (ctx.m_proxy.m_response_cache == nullptr) {
+    return;
+  }
+  ctx.m_proxy.m_metrics->m_response_cache_entries.Set(
+      static_cast<double>(ctx.m_proxy.m_response_cache->size()));
+}
+
+} // namespace
 
 // ============================================================================
 // Shared failure helpers
@@ -210,28 +256,37 @@ void RequestHandler::process_request(const std::string &method,
                  request_id, path, compute_sha256_hex(body), body.size(),
                  cache_enabled);
   }
+  const std::string cache_query =
+      cache_enabled ? extract_query_string(req) : std::string{};
+  const std::string cache_headers =
+      cache_enabled ? build_cache_headers_fingerprint(req.headers)
+                    : std::string{};
   if (cache_enabled) {
     int cached_status = 0;
     std::string cached_body, cached_content_type;
     if (m_ctx.m_proxy.m_response_cache->get(
-            method, path, body, cached_status, cached_body,
-            cached_content_type)) {
+            method, path, cache_query, cache_headers, body, cached_status,
+            cached_body, cached_content_type)) {
       m_ctx.m_proxy.m_metrics->m_response_cache_hits_total.Increment();
-      // Serve the cached response directly without a NATS round-trip.
-      res.status = cached_status;
-      if (!cached_content_type.empty()) {
-        res.set_content(cached_body, cached_content_type);
-      } else {
-        res.set_content(cached_body, "application/json");
-      }
+      update_response_cache_entries_gauge(m_ctx);
+      // Serve the cached response directly without a NATS round-trip, through
+      // the same finalizer as a backend response (metrics, traceparent, span).
+      apply_response_content(res, cached_status, cached_body, cached_content_type,
+                             request_id, trace_ctx, method, path,
+                             request_timing.start_us(), m_ctx);
       const long long end_us = get_current_timestamp_us();
       Logger::info("Proxy response cache HIT: request_id={} path={} status={} "
+                   "response_size={} bytes duration_ms={}",
+                   request_id, path, res.status, res.body.size(),
+                   (end_us - request_timing.start_us()) / TimeUtils::kUsPerMs);
+      Logger::info("Request completed: request_id={} path={} status={} "
                    "response_size={} bytes duration_ms={}",
                    request_id, path, res.status, res.body.size(),
                    (end_us - request_timing.start_us()) / TimeUtils::kUsPerMs);
       return;
     }
     m_ctx.m_proxy.m_metrics->m_response_cache_misses_total.Increment();
+    update_response_cache_entries_gauge(m_ctx);
   }
 
   // Push to backend
@@ -276,11 +331,12 @@ void RequestHandler::process_request(const std::string &method,
     // decoded via the shared helper, so binary responses are handled the same
     // way as the normal response path (they are simply not cached).
     if (cache_enabled) {
-      const ParsedNatsBody parsed = parse_nats_response_body(*parse_result);
+      ParsedNatsBody parsed = parse_nats_response_body(*parse_result);
       if (!parsed.m_is_binary) {
         m_ctx.m_proxy.m_response_cache->put(
-            method, path, body, parsed.m_status, parsed.m_body,
-            parsed.m_content_type);
+            method, path, cache_query, cache_headers, body, parsed.m_status,
+            std::move(parsed.m_body), parsed.m_content_type);
+        update_response_cache_entries_gauge(m_ctx);
       }
     }
     send_response(res, *parse_result, request_id, trace_ctx, method, path,

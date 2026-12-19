@@ -16,4 +16,15 @@ void set_response_content(httplib::Response &res,
                           const std::string &method, const std::string &path,
                           uint64_t start_us, AppContext &ctx);
 
+// Applies an already-decoded response (status, body, Content-Type) to `res`:
+// updates response metrics, sets content and traceparent header, and finishes
+// the proxy response span. Shared by the normal backend path and cache HITs.
+void apply_response_content(httplib::Response &res, int status_code,
+                            const std::string &response_body,
+                            const std::string &content_type,
+                            const std::string &request_id,
+                            const TraceContext &trace_ctx,
+                            const std::string &method, const std::string &path,
+                            uint64_t start_us, AppContext &ctx);
+
 #endif // RESPONSE_BUILDER_HPP

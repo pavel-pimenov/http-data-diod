@@ -323,6 +323,38 @@ TEST_CASE("RequestHandler: POST without a backend answers 504",
   }
 }
 
+TEST_CASE("RequestHandler: response cache HIT finalizes response and metrics",
+          "[request-handler]") {
+  const EnvGuard cache_enabled{{"PROXY_RESPONSE_CACHE_ENABLED", "true"}};
+  const ProxyEnv env;
+  AppContext ctx;
+  REQUIRE(ctx.m_config.m_proxy.m_response_cache_enabled);
+  init_proxy_components(ctx);
+  REQUIRE(ctx.m_proxy.m_response_cache != nullptr);
+  attach_tracer(ctx);
+  ProxyHandler handler(ctx);
+
+  const std::string body = R"({"value":1})";
+  // No forwarded headers means the header fingerprint is SHA-256 of "".
+  ctx.m_proxy.m_response_cache->put("POST", "/cached", "",
+                                    compute_sha256_hex(""), body, 200,
+                                    "cached-body", "text/plain");
+
+  httplib::Request req = make_post("/cached", body);
+  req.headers = {{"traceparent", test_support::k_traceparent}};
+  httplib::Response res;
+  handler.handle_post(req, res);
+
+  REQUIRE(res.status == 200);
+  REQUIRE(res.body == "cached-body");
+  REQUIRE(res.get_header_value("Content-Type") == "text/plain");
+  REQUIRE_FALSE(res.get_header_value("traceparent").empty());
+  REQUIRE(ctx.m_proxy.m_metrics->m_response_cache_hits_total.Value() == 1.0);
+  REQUIRE(ctx.m_proxy.m_metrics->m_response_cache_misses_total.Value() == 0.0);
+  REQUIRE(ctx.m_proxy.m_metrics->m_response_cache_entries.Value() == 1.0);
+  REQUIRE(ctx.m_proxy.m_metrics->m_bytes_sent.Value() == 1.0);
+}
+
 TEST_CASE("RequestHandler: an unparsable client traceparent is counted",
           "[request-handler]") {
   const EnvGuard mode{{"MODE", "proxy"}};

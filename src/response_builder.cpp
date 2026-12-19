@@ -32,16 +32,23 @@ void set_response_content(httplib::Response &res,
   // (nlohmann operator[] on a const object throws out_of_range, which would
   // escape into the httplib handler thread).
   const ParsedNatsBody parsed = parse_nats_response_body(parsed_response_data);
-  const int status_code = parsed.m_status;
-  const bool is_binary = parsed.m_is_binary;
-  const std::string &content_type = parsed.m_content_type;
-  const std::string &response_body = parsed.m_body;
-  res.status = status_code;
-
-  if (is_binary) {
+  if (parsed.m_is_binary) {
     Logger::debug("Proxy decoded binary response, size={}",
-                  response_body.size());
+                  parsed.m_body.size());
   }
+  apply_response_content(res, parsed.m_status, parsed.m_body,
+                         parsed.m_content_type, request_id, trace_ctx, method,
+                         path, start_us, ctx);
+}
+
+void apply_response_content(httplib::Response &res, int status_code,
+                            const std::string &response_body,
+                            const std::string &content_type,
+                            const std::string &request_id,
+                            const TraceContext &trace_ctx,
+                            const std::string &method, const std::string &path,
+                            uint64_t start_us, AppContext &ctx) {
+  res.status = status_code;
 
   increment_and_log_response_sent(ctx.m_proxy.m_metrics->m_bytes_sent, "Proxy",
                                   request_id, status_code);
@@ -53,11 +60,8 @@ void set_response_content(httplib::Response &res,
   // text/html on unknown paths); application/json remains the default when
   // the backend sent none. Binary data uses the same setter with the
   // decoded raw bytes already selected in response_body above.
-  if (is_binary) {
-    Logger::debug("Proxy sending binary response, content_type={}, size={}",
-                  content_type, response_body.size());
-  }
-  res.set_content(response_body, content_type);
+  res.set_content(response_body,
+                  content_type.empty() ? "application/json" : content_type);
 
   set_traceparent_response_header(res, trace_ctx);
 

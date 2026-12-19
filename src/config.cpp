@@ -227,6 +227,8 @@ void validate_threading_and_pool(const Config &cfg, ConfigChecker &check) {
         std::format("Invalid NATS_COMPRESSION: {} (must be 'none', 'gzip' or "
                     "'zstd')",
                     cfg.m_worker.m_nats_compression));
+  check_rule(check, non_negative, cfg.m_worker.m_nats_compression_threshold,
+             "NATS_COMPRESSION_THRESHOLD", "must be >= 0");
   check_rule(check, non_negative, cfg.m_proxy.m_max_retries, "max retries",
              "must be >= 0");
   check_rule(check, non_negative, cfg.m_proxy.m_max_queued_requests,

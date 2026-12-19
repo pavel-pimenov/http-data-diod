@@ -2763,10 +2763,79 @@ TEST_CASE("ResponseCache: non-200 responses are not cached",
           "[response-cache]") {
   ResponseCache cache;
   cache.put("POST", "/x", "body", 503, "err", "application/json");
+  cache.put("POST", "/x", "body", 201, "created", "application/json");
+  cache.put("POST", "/x", "body", 204, "", "application/json");
 
   int status = 0;
   std::string body, ct;
   REQUIRE_FALSE(cache.get("POST", "/x", "body", status, body, ct));
+}
+
+TEST_CASE("ResponseCache: key includes query string and header fingerprint",
+          "[response-cache]") {
+  ResponseCache cache;
+  cache.put("POST", "/a", "q=1", "headers-a", "body", 200, "resp-q1",
+            "application/json");
+  cache.put("POST", "/a", "q=2", "headers-a", "body", 200, "resp-q2",
+            "application/json");
+  cache.put("POST", "/a", "q=1", "headers-b", "body", 200, "resp-hb",
+            "application/json");
+
+  int status = 0;
+  std::string body, ct;
+  REQUIRE(cache.get("POST", "/a", "q=1", "headers-a", "body", status, body,
+                    ct));
+  REQUIRE(body == "resp-q1");
+  REQUIRE(cache.get("POST", "/a", "q=2", "headers-a", "body", status, body,
+                    ct));
+  REQUIRE(body == "resp-q2");
+  REQUIRE(cache.get("POST", "/a", "q=1", "headers-b", "body", status, body,
+                    ct));
+  REQUIRE(body == "resp-hb");
+  REQUIRE_FALSE(cache.get("POST", "/a", "q=3", "headers-a", "body", status,
+                          body, ct));
+}
+
+TEST_CASE("ResponseCache: oversized bodies are not cached", "[response-cache]") {
+  ResponseCache::Options options;
+  options.m_max_body_bytes = 8;
+  ResponseCache cache(options);
+
+  cache.put("POST", "/small", "body", 200, "12345678", "application/json");
+  cache.put("POST", "/large", "body", 200, "123456789", "application/json");
+
+  int status = 0;
+  std::string body, ct;
+  REQUIRE(cache.get("POST", "/small", "body", status, body, ct));
+  REQUIRE(body == "12345678");
+  REQUIRE_FALSE(cache.get("POST", "/large", "body", status, body, ct));
+  REQUIRE(cache.report()["max_body_bytes"] == 8);
+}
+
+TEST_CASE("ResponseCache: total bytes bound evicts LRU with reason cap",
+          "[response-cache]") {
+  std::array<size_t, 2> evicted{};
+  auto sink = [&evicted](ResponseCache::EvictionReason reason, size_t count) {
+    evicted[static_cast<size_t>(reason)] += count;
+  };
+  ResponseCache::Options options;
+  options.m_max_entries = 10;
+  options.m_max_body_bytes = 1024;
+  options.m_max_total_bytes = 10;
+  ResponseCache cache(options, sink);
+
+  cache.put("POST", "/a", "body", 200, "123456", "");
+  cache.put("POST", "/b", "body", 200, "12345", "");
+
+  int status = 0;
+  std::string body, ct;
+  REQUIRE_FALSE(cache.get("POST", "/a", "body", status, body, ct));
+  REQUIRE(cache.get("POST", "/b", "body", status, body, ct));
+  REQUIRE(body == "12345");
+  REQUIRE(evicted[static_cast<size_t>(ResponseCache::EvictionReason::CAP)] ==
+          1);
+  REQUIRE(cache.report()["total_bytes"] == 5);
+  REQUIRE(cache.report()["max_total_bytes"] == 10);
 }
 
 TEST_CASE("ResponseCache: entries expire after TTL", "[response-cache]") {
@@ -2976,6 +3045,68 @@ TEST_CASE("DedupCache: max_entries == 0 means unbounded (no eviction loop)",
   REQUIRE(cache.find("a").has_value());
   REQUIRE(cache.find("b").has_value());
   REQUIRE(cache.find("c").has_value());
+}
+
+TEST_CASE("LruTtlCache: ttl_ms == 0 means no expiry", "[lru-ttl-cache]") {
+  LruTtlCache<std::string, std::string> cache(/* options = */
+                                              {true, 0, 16, false});
+  cache.store("k", "v");
+  const auto found = cache.find("k");
+  REQUIRE(found.has_value());
+  REQUIRE(*found == "v");
+}
+
+TEST_CASE("LruTtlCache: expired sweep finds entries moved by find()",
+          "[lru-ttl-cache]") {
+  size_t ttl_evictions = 0;
+  LruTtlCache<std::string, std::string> cache(
+      /* options = */ {true, 100, 16, true},
+      [&ttl_evictions](LruTtlCache<std::string, std::string>::EvictionReason
+                           reason,
+                       size_t count) {
+        if (reason ==
+            LruTtlCache<std::string, std::string>::EvictionReason::TTL) {
+          ttl_evictions += count;
+        }
+      });
+  cache.store("old", "1");
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  cache.store("fresh", "2");
+  // find() moves "old" to the back of the LRU list without refreshing expiry.
+  REQUIRE(cache.find("old").has_value());
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  cache.store("new", "3");
+  REQUIRE(ttl_evictions == 1);
+  REQUIRE(cache.size() == 2);
+  REQUIRE_FALSE(cache.find("old").has_value());
+  REQUIRE(cache.find("fresh").has_value());
+  REQUIRE(cache.find("new").has_value());
+}
+
+TEST_CASE("DedupCache: concurrent overwrite and find stays consistent",
+          "[dedup-cache]") {
+  DedupCache cache(true, 64, 60000);
+  cache.store("k", "0");
+  std::atomic<bool> ok{true};
+  std::vector<std::thread> threads;
+  for (int t = 0; t < 4; ++t) {
+    threads.emplace_back([&cache, &ok, t]() {
+      for (int i = 0; i < 3000; ++i) {
+        if (t % 2 == 0) {
+          cache.store("k", std::to_string(i));
+        } else {
+          const auto found = cache.find("k");
+          if (!found.has_value() || found->empty()) {
+            ok.store(false);
+          }
+        }
+      }
+    });
+  }
+  for (auto &th : threads) {
+    th.join();
+  }
+  REQUIRE(ok.load());
 }
 
 // ============================================================================

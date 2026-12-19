@@ -38,36 +38,42 @@ public:
     uint64_t m_ttl_ms = 0;        // 0 = no TTL expiry
     size_t m_max_entries = 0;     // 0 = unbounded
     bool m_evict_expired_on_store = false;
+    size_t m_max_total_weight = 0; // 0 = unbounded
   };
 
   using EvictionSink = std::function<void(EvictionReason, size_t)>;
+  using WeightFn = std::function<size_t(const V &)>;
 
   LruTtlCache(const Options &options = Options{},
-              EvictionSink sink = EvictionSink{})
-      : m_options(options), m_sink(std::move(sink)) {}
+              EvictionSink sink = EvictionSink{},
+              WeightFn weight = WeightFn{})
+      : m_options(options), m_sink(std::move(sink)),
+        m_weight(std::move(weight)) {}
 
-  // Returns a pointer to the stored value on a hit (LRU position refreshed,
-  // expired entries dropped), nullptr on a miss. Const because the value is
-  // never mutated here; the LRU/expiry mutation goes through the mutable State.
-  const V *find(const K &key) const {
+  // Returns a copy of the stored value on a hit (LRU position refreshed,
+  // expired entries dropped), nullopt on a miss. Copying under the lock keeps
+  // the result valid even if another thread concurrently overwrites or evicts
+  // the entry right after find() returns.
+  std::optional<V> find(const K &key) const {
     if (!m_options.m_enabled) {
-      return nullptr;
+      return std::nullopt;
     }
     const uint64_t now_ms = TimeUtils::steady_ms();
     std::scoped_lock lock(m_state.m_mutex);
     const auto it = m_state.m_entries.find(key);
     if (it == m_state.m_entries.end()) {
-      return nullptr;
+      return std::nullopt;
     }
-    if (it->second.m_expires_at_ms <= now_ms) {
+    if (is_expired_locked(it->second, now_ms)) {
+      subtract_weight_locked(it->second.m_value);
       m_state.m_lru.erase(it->second.m_lru_iter);
       m_state.m_entries.erase(it);
       report_evictions(EvictionReason::TTL, 1);
-      return nullptr;
+      return std::nullopt;
     }
     m_state.m_lru.splice(m_state.m_lru.end(), m_state.m_lru,
                          it->second.m_lru_iter);
-    return &it->second.m_value;
+    return it->second.m_value;
   }
 
   // Stores (or refreshes) a value under key, refreshing the LRU position and
@@ -84,10 +90,14 @@ public:
     }
     const auto it = m_state.m_entries.find(key);
     if (it != m_state.m_entries.end()) {
+      subtract_weight_locked(it->second.m_value);
       it->second.m_value = std::move(value);
-      it->second.m_expires_at_ms = now_ms + m_options.m_ttl_ms;
+      add_weight_locked(it->second.m_value);
+      it->second.m_expires_at_ms =
+          m_options.m_ttl_ms > 0 ? now_ms + m_options.m_ttl_ms : 0;
       m_state.m_lru.splice(m_state.m_lru.end(), m_state.m_lru,
                            it->second.m_lru_iter);
+      evict_overweight_locked();
       return;
     }
     if (m_options.m_max_entries > 0 &&
@@ -96,8 +106,12 @@ public:
     }
     m_state.m_lru.push_back(key);
     const auto lru_iter = std::prev(m_state.m_lru.end());
-    m_state.m_entries.emplace(
-        key, Entry{std::move(value), now_ms + m_options.m_ttl_ms, lru_iter});
+    const uint64_t expires_at_ms =
+        m_options.m_ttl_ms > 0 ? now_ms + m_options.m_ttl_ms : 0;
+    Entry entry{std::move(value), expires_at_ms, lru_iter};
+    add_weight_locked(entry.m_value);
+    m_state.m_entries.emplace(std::move(key), std::move(entry));
+    evict_overweight_locked();
   }
 
   // Number of entries currently cached (for a metrics gauge).
@@ -110,12 +124,18 @@ public:
     std::scoped_lock lock(m_state.m_mutex);
     m_state.m_lru.clear();
     m_state.m_entries.clear();
+    m_state.m_total_weight = 0;
   }
 
   // Accessors for the report/JSON helpers of the wrapping classes.
   bool enabled() const { return m_options.m_enabled; }
   uint64_t ttl_ms() const { return m_options.m_ttl_ms; }
   size_t max_entries() const { return m_options.m_max_entries; }
+  size_t max_total_weight() const { return m_options.m_max_total_weight; }
+  size_t total_weight() const {
+    std::scoped_lock lock(m_state.m_mutex);
+    return m_state.m_total_weight;
+  }
 
 protected:
   // Reports dropped entries to the sink (if any); count == 0 is not reported.
@@ -135,25 +155,50 @@ private:
     mutable std::mutex m_mutex;
     std::unordered_map<K, Entry> m_entries;
     std::list<K> m_lru; // most-recently-used at the back
+    size_t m_total_weight = 0;
   };
 
   Options m_options;
   EvictionSink m_sink;
+  WeightFn m_weight;
   mutable State m_state;
 
-  // Sweeps expired entries from the front of the LRU list (a full pass over
-  // the oldest entries; used when m_evict_expired_on_store is set).
-  void evict_expired_locked(uint64_t now_ms) {
-    while (!m_state.m_lru.empty()) {
-      const auto it = m_state.m_entries.find(m_state.m_lru.front());
-      if (it == m_state.m_entries.end() ||
-          it->second.m_expires_at_ms > now_ms) {
-        break;
-      }
-      m_state.m_entries.erase(it);
-      m_state.m_lru.pop_front();
-      report_evictions(EvictionReason::TTL, 1);
+  size_t weight_of(const V &value) const {
+    return m_weight ? m_weight(value) : 0;
+  }
+
+  void add_weight_locked(const V &value) {
+    m_state.m_total_weight += weight_of(value);
+  }
+
+  void subtract_weight_locked(const V &value) const {
+    const size_t weight = weight_of(value);
+    if (weight <= m_state.m_total_weight) {
+      m_state.m_total_weight -= weight;
+    } else {
+      m_state.m_total_weight = 0;
     }
+  }
+
+  bool is_expired_locked(const Entry &entry, uint64_t now_ms) const {
+    return m_options.m_ttl_ms > 0 && entry.m_expires_at_ms <= now_ms;
+  }
+
+  // Full sweep over the map: LRU order is not expiry order because find()
+  // moves entries to the back without refreshing their expiry.
+  void evict_expired_locked(uint64_t now_ms) {
+    size_t evicted = 0;
+    for (auto it = m_state.m_entries.begin(); it != m_state.m_entries.end();) {
+      if (is_expired_locked(it->second, now_ms)) {
+        subtract_weight_locked(it->second.m_value);
+        m_state.m_lru.erase(it->second.m_lru_iter);
+        it = m_state.m_entries.erase(it);
+        ++evicted;
+      } else {
+        ++it;
+      }
+    }
+    report_evictions(EvictionReason::TTL, evicted);
   }
 
   // Evicts the least-recently-used entry (the list front) to honor the
@@ -162,9 +207,23 @@ private:
     if (m_state.m_lru.empty()) {
       return;
     }
-    m_state.m_entries.erase(m_state.m_lru.front());
+    const auto it = m_state.m_entries.find(m_state.m_lru.front());
+    if (it != m_state.m_entries.end()) {
+      subtract_weight_locked(it->second.m_value);
+      m_state.m_entries.erase(it);
+    }
     m_state.m_lru.pop_front();
     report_evictions(EvictionReason::CAP, 1);
+  }
+
+  void evict_overweight_locked() {
+    if (m_options.m_max_total_weight == 0) {
+      return;
+    }
+    while (!m_state.m_lru.empty() &&
+           m_state.m_total_weight > m_options.m_max_total_weight) {
+      evict_lru_locked();
+    }
   }
 };
 

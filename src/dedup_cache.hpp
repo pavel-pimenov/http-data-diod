@@ -27,11 +27,7 @@ public:
 
   [[nodiscard]] std::optional<std::string>
   find(std::string_view request_id) const {
-    const std::string *hit = m_cache.find(std::string(request_id));
-    if (hit == nullptr) {
-      return std::nullopt;
-    }
-    return *hit;
+    return m_cache.find(std::string(request_id));
   }
 
   void store(std::string_view request_id, std::string response_json) {

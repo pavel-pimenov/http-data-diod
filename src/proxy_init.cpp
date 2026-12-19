@@ -195,8 +195,9 @@ void init_proxy_components(AppContext &app_ctx) {
                dup_options.m_per_client_ttl_ms);
 
   // Proxy-side POST response cache (off by default). Bounded TTL cache keyed
-  // by method|path|sha256(body); identical repeated POST requests are served
-  // straight from the cache without hitting NATS/the worker.
+  // by method, path, query, forwarded-header fingerprint and body hash;
+  // identical repeated POST requests are served straight from the cache
+  // without hitting NATS/the worker.
   ResponseCache::Options cache_options;
   cache_options.m_enabled = app_ctx.m_config.m_proxy.m_response_cache_enabled;
   cache_options.m_ttl_ms = app_ctx.m_config.m_proxy.m_response_cache_ttl_ms;
@@ -221,8 +222,10 @@ void init_proxy_components(AppContext &app_ctx) {
         std::make_unique<std::regex>(path_filter);
   }
   Logger::info("Proxy POST response cache initialized: enabled={} ttl_ms={} "
-               "max_entries={} path_filter='{}' log_requests={}",
+               "max_entries={} max_body_bytes={} max_total_bytes={} "
+               "path_filter='{}' log_requests={}",
                cache_options.m_enabled, cache_options.m_ttl_ms,
-               cache_options.m_max_entries, path_filter,
+               cache_options.m_max_entries, cache_options.m_max_body_bytes,
+               cache_options.m_max_total_bytes, path_filter,
                app_ctx.m_config.m_proxy.m_response_cache_log_requests);
 }

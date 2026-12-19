@@ -258,10 +258,10 @@ public:
     // the worker, so arbitrary bytes survive the JSON transport.
     bool m_raw_body_passthrough{false};
     // POST response cache (proxy-side, off by default). Serves repeated
-    // identical POST requests (same method+path+body) straight from a bounded
-    // TTL cache without hitting NATS/the worker — the C++ analog of the
-    // nginx proxy_cache for POST. Useful for idempotent reads like
-    // GantPool/GetGantDescr with a fixed body.
+    // identical POST requests (same method, path, query, forwarded headers
+    // and body) straight from a bounded TTL cache without hitting NATS/the
+    // worker — the C++ analog of the nginx proxy_cache for POST. Useful for
+    // idempotent reads like GantPool/GetGantDescr with a fixed body.
     bool m_response_cache_enabled{false};
     // Cache entry lifetime in ms. After this a matching request is a MISS and
     // repopulates the cache.
