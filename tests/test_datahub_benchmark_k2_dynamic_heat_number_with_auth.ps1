@@ -36,7 +36,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Concurrent;
 
-public class $ClientName : WebClient 
+public class $ClientName : WebClient
 {
     private int _timeoutMs;
     public $ClientName(int timeoutSec) { _timeoutMs = timeoutSec * 1000; }
@@ -47,7 +47,7 @@ public class $ClientName : WebClient
     }
 }
 
-public class $ClassName 
+public class $ClassName
 {
     // Прогресс-данные: сколько запросов завершилось (для вывода прогресса).
     private static long _completed;
@@ -55,7 +55,7 @@ public class $ClassName
     private static long _cacheMisses;
     private static long _cacheExpired;
 
-    public static string[] Run(string url, string username, string password, int totalRequests, int maxConcurrency, int timeoutSec, int maxHeatNo) 
+    public static string[] Run(string url, string username, string password, int totalRequests, int maxConcurrency, int timeoutSec, int maxHeatNo)
     {
         ServicePointManager.ServerCertificateValidationCallback = (sender, cert, chain, sslPolicyErrors) => true;
         ServicePointManager.DefaultConnectionLimit = maxConcurrency;
@@ -72,15 +72,15 @@ public class $ClassName
         var results = new ConcurrentBag<string>();
         var semaphore = new SemaphoreSlim(maxConcurrency, maxConcurrency);
         var tasks = new Task[totalRequests];
-        
+
         // Используем ThreadLocal для безопасной генерации случайных чисел в многопоточном режиме
         var random = new ThreadLocal<Random>(() => new Random(Guid.NewGuid().GetHashCode()));
 
-        for (int i = 0; i < totalRequests; i++) 
+        for (int i = 0; i < totalRequests; i++)
         {
             semaphore.Wait();
             tasks[i] = Task.Run(() => {
-                using (var client = new $ClientName(timeoutSec)) 
+                using (var client = new $ClientName(timeoutSec))
                 {
                     client.Headers[HttpRequestHeader.ContentType] = "application/json";
                     // Добавляем заголовок Basic Auth
