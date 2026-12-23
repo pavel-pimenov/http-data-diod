@@ -232,6 +232,16 @@ bool NatsClient::connect(int max_attempts) {
       Logger::warn("NATS connect aborted: shutdown requested");
       return false;
     }
+    // Another thread may be draining/closing the connection with the mutex
+    // temporarily released (natsSubscription_Drain waits for callbacks); wait
+    // for it to finish instead of racing it or failing spuriously.
+    m_connection.m_op_cv.wait(lock, [this] {
+      return !m_connection.m_closing;
+    });
+    if (m_state.m_shutdown.load(std::memory_order_acquire)) {
+      Logger::warn("NATS connect aborted: shutdown requested");
+      return false;
+    }
     if (m_state.m_connected && m_connection.m_conn != nullptr) {
       return true;
     }
@@ -570,24 +580,39 @@ void NatsClient::disconnect() {
   }
 }
 
-void NatsClient::drain_subscription_locked(bool log_success) {
-  for (auto &subscription : m_subscriptions) {
-    if (!subscription.m_sub) {
-      continue;
-    }
-    const natsStatus s = natsSubscription_Drain(subscription.m_sub);
-    if (s != NATS_OK) {
-      Logger::warn("NATS subscription drain failed for subject '{}': {}",
-                   subscription.m_subject, nats_status_text(s));
-    } else if (log_success) {
-      Logger::info("NATS subscription drained successfully: {}",
-                   subscription.m_subject);
+void NatsClient::drain_subscriptions(std::unique_lock<std::mutex> &lock,
+                                     bool log_success) {
+  // natsSubscription_Drain() blocks until in-flight message callbacks return.
+  // A callback may call publish()/request() on this client (e.g. a request
+  // responder), which acquires m_connection.m_mutex. Holding that mutex while
+  // draining would deadlock, so snapshot the handles and drain unlocked.
+  struct DrainTarget {
+    natsSubscription *m_sub;
+    std::string m_subject;
+  };
+  std::vector<DrainTarget> targets;
+  targets.reserve(m_subscriptions.size());
+  for (const auto &subscription : m_subscriptions) {
+    if (subscription.m_sub) {
+      targets.push_back({subscription.m_sub, subscription.m_subject});
     }
   }
+  lock.unlock();
+  for (const auto &target : targets) {
+    const natsStatus s = natsSubscription_Drain(target.m_sub);
+    if (s != NATS_OK) {
+      Logger::warn("NATS subscription drain failed for subject '{}': {}",
+                   target.m_subject, nats_status_text(s));
+    } else if (log_success) {
+      Logger::info("NATS subscription drained successfully: {}",
+                   target.m_subject);
+    }
+  }
+  lock.lock();
 }
 
 void NatsClient::destroy_subscription_locked() {
-  // Drain must have completed before this point (drain_subscription_locked
+  // Drain must have completed before this point (drain_subscriptions()
   // blocks until in-flight deliveries finish), so destroying the C
   // subscription and freeing the callback holder is safe.
   for (auto &subscription : m_subscriptions) {
@@ -599,10 +624,8 @@ void NatsClient::destroy_subscription_locked() {
   m_subscriptions.clear();
 }
 
-void NatsClient::destroy_connection_locked(std::unique_lock<std::mutex> &lock) {
-  if (!m_connection.m_conn) {
-    return;
-  }
+void NatsClient::destroy_connection_locked(std::unique_lock<std::mutex> &lock,
+                                           bool destroy_opts) {
   // Prevent new operations from pinning the handle while we drain in-flight ones.
   m_connection.m_closing = true;
   // Wait until no in-flight operation is using the connection handle.
@@ -614,25 +637,37 @@ void NatsClient::destroy_connection_locked(std::unique_lock<std::mutex> &lock) {
     natsConnection_Destroy(m_connection.m_conn);
     m_connection.m_conn = nullptr;
   }
+  // Destroy options before releasing m_closing so a concurrent connect() cannot
+  // configure an options object that teardown is about to free.
+  if (destroy_opts && m_connection.m_opts) {
+    natsOptions_Destroy(m_connection.m_opts);
+    m_connection.m_opts = nullptr;
+  }
   m_connection.m_closing = false;
+  m_connection.m_op_cv.notify_all();
+}
+
+void NatsClient::teardown_locked(std::unique_lock<std::mutex> &lock,
+                                 bool destroy_opts) {
+  if (m_connection.m_closing) {
+    return;
+  }
+  m_connection.m_closing = true;
+  // Drain the subscription first so any in-flight message callback completes
+  // before the underlying NATS resources are destroyed (avoids use-after-free).
+  drain_subscriptions(lock, false);
+  destroy_subscription_locked();
+  destroy_connection_locked(lock, destroy_opts);
+  m_state.m_connected = false;
 }
 
 void NatsClient::disconnect_locked(std::unique_lock<std::mutex> &lock) {
-  // Drain the subscription first so any in-flight message callback completes
-  // before the underlying NATS resources are destroyed (avoids use-after-free).
-  drain_subscription_locked(false);
-  destroy_subscription_locked();
-  destroy_connection_locked(lock);
-  m_state.m_connected = false;
+  teardown_locked(lock, false);
 }
 
 void NatsClient::cleanup(std::unique_lock<std::mutex> &lock) {
   // NOTE: caller must hold m_connection.m_mutex
-  disconnect_locked(lock);
-  if (m_connection.m_opts) {
-    natsOptions_Destroy(m_connection.m_opts);
-    m_connection.m_opts = nullptr;
-  }
+  teardown_locked(lock, true);
 }
 
 std::optional<std::string> NatsClient::request(std::string_view subject,
@@ -778,18 +813,21 @@ NatsClient::request_impl(std::string_view subject, std::string_view data,
   return result;
 }
 
-std::pair<NatsReply, std::string>
+std::optional<std::pair<NatsReply, std::string>>
 NatsClient::request_with_consume_span_id(std::string_view subject,
                                          std::string_view data,
                                          int timeout_ms) {
-  NatsReply reply = request_with_headers(
+  const auto reply = request_with_headers(
       subject, data, {}, {NatsContract::kConsumeSpanIdHeader}, timeout_ms);
+  if (!reply) {
+    return std::nullopt;
+  }
   std::string consume_span_id;
-  const auto it = reply.m_headers.find(NatsContract::kConsumeSpanIdHeader);
-  if (it != reply.m_headers.end() && !it->second.empty()) {
+  const auto it = reply->m_headers.find(NatsContract::kConsumeSpanIdHeader);
+  if (it != reply->m_headers.end() && !it->second.empty()) {
     consume_span_id = it->second;
   }
-  return {std::move(reply), std::move(consume_span_id)};
+  return std::pair{std::move(*reply), std::move(consume_span_id)};
 }
 
 bool NatsClient::publish(std::string_view subject, std::string_view data) {
@@ -884,7 +922,7 @@ bool NatsClient::subscribe(std::string_view subject,
 
   std::scoped_lock const lock(m_connection.m_mutex);
 
-  if (!m_connection.m_conn) {
+  if (m_connection.m_closing || !m_connection.m_conn) {
     mark_disconnected("subscribe: connection is null");
     return false;
   }
@@ -936,40 +974,50 @@ bool NatsClient::subscribe_queue(std::string_view subject,
 
 void NatsClient::unsubscribe() {
   std::unique_lock lock(m_connection.m_mutex);
-  if (m_subscriptions.empty()) {
+  if (m_connection.m_closing || m_subscriptions.empty()) {
     return;
   }
+  m_connection.m_closing = true;
   const size_t count = m_subscriptions.size();
   // Drain so in-flight handlers finish before the subscriptions are destroyed.
-  drain_subscription_locked(false);
+  drain_subscriptions(lock, false);
   destroy_subscription_locked();
   if (m_metrics.m_subscriptions != nullptr) {
     m_metrics.m_subscriptions->Set(
         static_cast<double>(m_subscriptions.size()));
   }
+  m_connection.m_closing = false;
+  m_connection.m_op_cv.notify_all();
   Logger::info("Unsubscribed from {} NATS subject(s)", count);
 }
 
 bool NatsClient::drain(int timeout_ms) {
   std::unique_lock lock(m_connection.m_mutex);
+  if (m_connection.m_closing) {
+    return false;
+  }
+  m_connection.m_closing = true;
 
   // Drain subscription: waits for in-flight message handlers to complete
-  drain_subscription_locked(true);
+  drain_subscriptions(lock, true);
 
   // Drain connection: flushes all pending publishes and waits for
-  // acknowledgements
-  if (m_connection.m_conn) {
-    const natsStatus s =
-        natsConnection_DrainTimeout(m_connection.m_conn, timeout_ms);
+  // acknowledgements. Done unlocked so a delivery callback cannot deadlock
+  // trying to pin the connection.
+  natsConnection *conn = m_connection.m_conn;
+  lock.unlock();
+  if (conn) {
+    const natsStatus s = natsConnection_DrainTimeout(conn, timeout_ms);
     if (s != NATS_OK) {
       Logger::warn("NATS connection drain failed: {}", nats_status_text(s));
     } else {
       Logger::info("NATS connection drained successfully");
     }
   }
+  lock.lock();
 
   destroy_subscription_locked();
-  destroy_connection_locked(lock);
+  destroy_connection_locked(lock, false);
   m_state.m_connected = false;
 
   Logger::info("NATS client drain complete");
@@ -1080,13 +1128,11 @@ bool NatsClient::publish_with_headers(std::string_view subject,
   return true;
 }
 
-NatsReply NatsClient::request_with_headers(
+std::optional<NatsReply> NatsClient::request_with_headers(
     std::string_view subject, std::string_view data,
     const NatsHeaders &headers,
     const std::vector<std::string> &reply_header_keys, int timeout_ms) {
-  const auto reply =
-      request_impl(subject, data, headers, reply_header_keys, timeout_ms);
-  return reply.value_or(NatsReply{});
+  return request_impl(subject, data, headers, reply_header_keys, timeout_ms);
 }
 
 void NatsClient::set_error(const std::string &error) {

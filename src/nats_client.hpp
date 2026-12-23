@@ -112,8 +112,9 @@ public:
 
   // Send request with headers, receive reply with headers
   // reply_header_keys: list of header keys to extract from the reply (if empty,
-  // extracts none)
-  NatsReply
+  // extracts none). Returns nullopt on transport/protocol error; an empty-data
+  // reply is returned as NatsReply{""}.
+  std::optional<NatsReply>
   request_with_headers(std::string_view subject, std::string_view data,
                        const NatsHeaders &headers = {},
                        const std::vector<std::string> &reply_header_keys = {},
@@ -122,8 +123,8 @@ public:
   // Send request and return the reply plus the worker's consume span id
   // extracted from the reply headers (empty when absent). Shared by the poll
   // service and the DB gateway, which repeated request_with_headers + header
-  // lookup.
-  std::pair<NatsReply, std::string>
+  // lookup. Returns nullopt on transport/protocol error.
+  std::optional<std::pair<NatsReply, std::string>>
   request_with_consume_span_id(std::string_view subject,
                                std::string_view data, int timeout_ms = 0);
 
@@ -190,7 +191,10 @@ private:
     // can decrement/notify without taking m_mutex (avoids deadlock with
     // destroy_connection_locked(), which waits on m_op_cv while holding m_mutex).
     std::atomic<size_t> m_active_ops{0};
-    // Blocks new acquires while the connection is being drained/closed.
+    // Exclusive teardown flag: blocks new acquires/subscribes/connects while
+    // subscriptions or the connection are being drained/destroyed. Also prevents
+    // a reconnect triggered from a delivery callback during drain from
+    // re-entering cleanup().
     bool m_closing = false;
   } m_connection;
 
@@ -236,10 +240,14 @@ private:
                        natsStatus err, void *closure);
   static void closed_cb(natsConnection *nc, void *closure);
   // Teardown helpers — caller must hold m_connection.m_mutex (unique_lock so
-  // destroy/cleanup can wait for in-flight ops to finish).
-  void drain_subscription_locked(bool log_success);
+  // destroy/cleanup can wait for in-flight ops to finish and drain can release
+  // it while waiting for delivery callbacks).
+  void drain_subscriptions(std::unique_lock<std::mutex> &lock,
+                           bool log_success);
   void destroy_subscription_locked();
-  void destroy_connection_locked(std::unique_lock<std::mutex> &lock);
+  void destroy_connection_locked(std::unique_lock<std::mutex> &lock,
+                                 bool destroy_opts);
+  void teardown_locked(std::unique_lock<std::mutex> &lock, bool destroy_opts);
   void disconnect_locked(std::unique_lock<std::mutex> &lock);
   void cleanup(std::unique_lock<std::mutex> &lock);
   // Blocks until the asynchronously delivered Closed callback has run. The

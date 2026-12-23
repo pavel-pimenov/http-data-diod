@@ -765,10 +765,11 @@ TEST_CASE("NatsClient: every operation fails fast without a server",
   REQUIRE(client.get_last_error().has_value());
 
   REQUIRE_FALSE(client.request("test.subject", "{}", 100).has_value());
-  REQUIRE(client.request_with_headers("test.subject", "{}", {}, {}, 100)
-              .m_data.empty());
-  REQUIRE(client.request_with_consume_span_id("test.subject", "{}", 100)
-              .first.m_data.empty());
+  REQUIRE_FALSE(client.request_with_headers("test.subject", "{}", {}, {}, 100)
+                    .has_value());
+  REQUIRE_FALSE(
+      client.request_with_consume_span_id("test.subject", "{}", 100)
+          .has_value());
   REQUIRE_FALSE(client.publish("test.subject", "{}"));
   const NatsHeaders headers{{"k", "v"}};
   REQUIRE_FALSE(client.publish_with_headers("test.subject", "{}", headers));

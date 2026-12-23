@@ -61,7 +61,7 @@ NatsPollService::PollOutcome NatsPollService::poll_until_deadline(
 
     m_ctx.m_proxy.m_metrics->m_nats_poll_attempts_total.Increment();
     const auto attempt_start = std::chrono::steady_clock::now();
-    std::tie(outcome.m_reply, outcome.m_consume_span_id) =
+    const auto result =
         m_ctx.m_nats_client->request_with_consume_span_id(
             m_ctx.m_config.m_nats.m_subject, request_json,
             static_cast<int>(remaining_ms));
@@ -70,9 +70,13 @@ NatsPollService::PollOutcome NatsPollService::poll_until_deadline(
                                       attempt_start)
             .count());
 
-    if (!outcome.m_reply.m_data.empty()) {
+    if (result && !result->first.m_data.empty()) {
+      outcome.m_reply = std::move(result->first);
+      outcome.m_consume_span_id = std::move(result->second);
       break;
     }
+    outcome.m_reply = {};
+    outcome.m_consume_span_id.clear();
 
     const std::string last_error =
         m_ctx.m_nats_client->get_last_error().value_or("");

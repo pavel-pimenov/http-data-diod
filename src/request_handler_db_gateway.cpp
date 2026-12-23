@@ -274,13 +274,13 @@ void RequestHandler::route_db_request(
   // request_with_consume_span_id also returns the worker's consume span id
   // (NATS header), which links the round-trip span to the worker's consume
   // span.
-  auto [reply, consume_span_id] =
+  const auto nats_result =
       m_ctx.m_nats_client->request_with_consume_span_id(
           m_ctx.m_config.m_db_query.m_subject, request_json,
           m_ctx.m_config.m_db_query.m_timeout_ms);
   const int64_t nats_end_us = TimeUtils::epoch_us();
 
-  if (reply.m_data.empty()) {
+  if (!nats_result || nats_result->first.m_data.empty()) {
     const auto last_error =
         m_ctx.m_nats_client->get_last_error().value_or("");
     log_db_nats_roundtrip(false, last_error, 0, nats_end_us);
@@ -295,6 +295,8 @@ void RequestHandler::route_db_request(
     return;
   }
 
+  const auto &reply = nats_result->first;
+  const auto &consume_span_id = nats_result->second;
   if (!consume_span_id.empty()) {
     nats_parent_id = consume_span_id;
   }

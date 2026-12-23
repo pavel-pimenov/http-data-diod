@@ -485,13 +485,9 @@ TEST_CASE("NatsClient: public API fails fast without a broker", "[nats-offline]"
 
   const std::optional<std::string> req = client.request("s", "d", 0);
   CHECK_FALSE(req.has_value());
-  const NatsReply rh =
-      client.request_with_headers("s", "d", {{"h", "v"}}, {"k"}, 0);
-  CHECK(rh.m_data.empty());
-  const auto [r2, span_id] =
-      client.request_with_consume_span_id("s", "d", 0);
-  CHECK(r2.m_data.empty());
-  CHECK(span_id.empty());
+  CHECK_FALSE(
+      client.request_with_headers("s", "d", {{"h", "v"}}, {"k"}, 0).has_value());
+  CHECK_FALSE(client.request_with_consume_span_id("s", "d", 0).has_value());
 
   CHECK_FALSE(client.check_connection());
   CHECK_FALSE(client.ping().has_value());
@@ -627,14 +623,20 @@ TEST_CASE("NatsClient: request/reply, reply headers and consume span id",
   REQUIRE(r1.has_value());
   REQUIRE(test_support::require_value(r1, "nats reply") == R"({"pong":1})");
 
-  const NatsReply r2 = client.request_with_headers(
+  const auto r2 = client.request_with_headers(
       subject, "ping", {{"X-Client", "c1"}}, {"X-Reply-Marker"}, 3000);
-  REQUIRE(r2.m_data == R"({"pong":1})");
-  REQUIRE(r2.m_headers.at("X-Reply-Marker") == "yes");
+  REQUIRE(r2.has_value());
+  REQUIRE(test_support::require_value(r2, "nats reply with headers").m_data ==
+          R"({"pong":1})");
+  REQUIRE(test_support::require_value(r2, "nats reply with headers")
+              .m_headers.at("X-Reply-Marker") == "yes");
 
-  const auto [r3, span_id] =
+  const auto r3 =
       client.request_with_consume_span_id(subject, "ping", 3000);
-  REQUIRE(r3.m_data == R"({"pong":1})");
+  REQUIRE(r3.has_value());
+  const auto [r3_reply, span_id] = test_support::require_value(
+      r3, "nats reply with consume span id");
+  REQUIRE(r3_reply.m_data == R"({"pong":1})");
   REQUIRE(span_id == "span-1");
 
   REQUIRE(client.check_connection());
@@ -773,9 +775,10 @@ TEST_CASE("NatsClient: rejects empty subject and empty header key",
   // nothing is published — the connection is untouched.
   REQUIRE_FALSE(client.publish_with_headers(subject, "payload", {{"", "v"}}));
   REQUIRE(client.is_connected());
-  REQUIRE(client
-              .request_with_headers(subject, "payload", {{"", "v"}}, {}, 500)
-              .m_data.empty());
+  REQUIRE_FALSE(client
+                    .request_with_headers(subject, "payload", {{"", "v"}}, {},
+                                          500)
+                    .has_value());
   REQUIRE(client.is_connected());
 
   // Legacy publish path: natsConnection_PublishString rejects the empty subject
@@ -1396,8 +1399,9 @@ TEST_CASE("NatsClient: request returns nullopt on an empty reply", "[nats-live]"
   const std::optional<std::string> r1 = client.request(subject, "ping", 3000);
   REQUIRE_FALSE(r1.has_value());
 
-  const NatsReply r2 = client.request_with_headers(subject, "ping", {}, {}, 3000);
-  REQUIRE(r2.m_data.empty());
+  const auto r2 = client.request_with_headers(subject, "ping", {}, {}, 3000);
+  REQUIRE(r2.has_value());
+  REQUIRE(test_support::require_value(r2, "empty reply").m_data.empty());
   client.unsubscribe();
   client.disconnect();
 }
@@ -1963,4 +1967,47 @@ TEST_CASE("NatsClient: concurrent publish/request tolerate disconnect/connect", 
   REQUIRE(final_reply.has_value());
   CHECK(test_support::require_value(final_reply, "final reply") == "ok");
   client.disconnect();
+}
+
+TEST_CASE("NatsClient: unsubscribe/disconnect do not deadlock with reentrant "
+          "callback",
+          "[nats-live]") {
+  NatsServer server;
+  server.start_live();
+
+  const std::string subject = unique_subject("nats.reentrant");
+  const std::string auxiliary = subject + ".aux";
+  NatsClient client(live_nats_cfg(subject, server.port()));
+  REQUIRE(client.connect());
+
+  std::atomic<int> handled{0};
+  const auto callback = [&](const std::string &, const std::string &,
+                            const std::string &) {
+    // Re-enter the client from the NATS delivery thread (as a request
+    // responder does). Draining holds no connection mutex, so publish() can
+    // acquire its connection pin without deadlocking the drain.
+    (void)client.publish(auxiliary, "ack");
+    handled.fetch_add(1, std::memory_order_relaxed);
+  };
+
+  REQUIRE(client.subscribe(subject, callback));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  std::thread publisher([&]() {
+    for (int i = 0; i < 50; ++i) {
+      (void)client.publish(subject, "msg");
+    }
+  });
+  publisher.join();
+  client.unsubscribe();
+  CHECK(handled.load() > 0);
+
+  REQUIRE(client.subscribe(subject, callback));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  std::thread publisher2([&]() {
+    for (int i = 0; i < 50; ++i) {
+      (void)client.publish(subject, "msg");
+    }
+  });
+  client.disconnect();
+  publisher2.join();
 }
