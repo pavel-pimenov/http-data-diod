@@ -171,14 +171,14 @@ NatsClient::~NatsClient() {
     // connection resources are being torn down.
     m_state.m_shutdown.store(true, std::memory_order_release);
     {
-      std::scoped_lock const lock(m_connection.m_mutex);
-      cleanup();
+      std::unique_lock lock(m_connection.m_mutex);
+      cleanup(lock);
     }
     // natsConnection_Destroy() fires the Closed callback asynchronously on the
     // NATS async-callback thread; block until it has been delivered so it
     // cannot touch this object after the memory is freed (use-after-free).
     wait_for_closed_callback();
-    Logger::info("Disconnected from NATS server");
+    Logger::info("NATS client destroyed");
     // NOLINTNEXTLINE(bugprone-empty-catch) — destructor must not throw
   } catch (...) {
   }
@@ -194,22 +194,25 @@ void NatsClient::wait_for_closed_callback() {
       expected) {
     return;
   }
-  // Bounded poll: on a healthy connection the callback is delivered within
-  // milliseconds; the timeout only guards a pathological async-thread stall.
-  constexpr auto kWaitTimeout =
-      std::chrono::milliseconds(kClosedCallbackTimeoutMs);
-  const auto deadline = std::chrono::steady_clock::now() + kWaitTimeout;
-  while (m_state.m_closed_callbacks_delivered.load(std::memory_order_acquire) <
-             expected &&
-         std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::sleep_for(
-        std::chrono::milliseconds(kClosedCallbackPollIntervalMs));
+  std::unique_lock lock(m_state.m_closed_mutex);
+  const bool completed = m_state.m_closed_cv.wait_for(
+      lock, std::chrono::milliseconds(kClosedCallbackTimeoutMs),
+      [this, expected] {
+        return m_state.m_closed_callbacks_delivered.load(
+                   std::memory_order_acquire) >= expected;
+      });
+  if (!completed) {
+    const uint64_t delivered_after =
+        m_state.m_closed_callbacks_delivered.load(std::memory_order_acquire);
+    Logger::warn("NATS closed callback wait timed out after {} ms: "
+                 "expected={} delivered={}",
+                 kClosedCallbackTimeoutMs, expected, delivered_after);
   }
 }
 
 bool NatsClient::connect(int max_attempts) {
-  if (m_state.m_connected && m_connection.m_conn != nullptr) {
-    return true;
+  if (m_state.m_shutdown.load(std::memory_order_acquire)) {
+    return false;
   }
 
   const auto url = std::format("nats://{}:{}", m_config.m_host,
@@ -223,14 +226,18 @@ bool NatsClient::connect(int max_attempts) {
       return false;
     }
 
-    std::scoped_lock const lock(m_connection.m_mutex);
+    std::unique_lock lock(m_connection.m_mutex);
 
+    if (m_state.m_shutdown.load(std::memory_order_acquire)) {
+      Logger::warn("NATS connect aborted: shutdown requested");
+      return false;
+    }
     if (m_state.m_connected && m_connection.m_conn != nullptr) {
       return true;
     }
 
     try {
-      cleanup();
+      cleanup(lock);
 
       if (!setup_options(url)) {
         return false;
@@ -274,14 +281,16 @@ bool NatsClient::connect(int max_attempts) {
       set_last_error("Failed to connect to NATS server: " + url + ": " +
                      status_text + conn_detail +
                      (hint.empty() ? "" : " (" + hint + ")"));
-      cleanup();
+      cleanup(lock);
     } catch (const std::exception &e) {
       m_state.m_connected = false;
       set_last_error(std::string("Exception in NATS connect: ") + e.what());
     }
 
     if (attempt + 1 < attempts) {
-      Logger::warn("{}; retrying in 1 second", get_last_error().value_or(""));
+      const auto err = get_last_error().value_or("");
+      lock.unlock();
+      Logger::warn("{}; retrying in 1 second", err);
       std::this_thread::sleep_for(std::chrono::seconds(1));
     }
   }
@@ -508,7 +517,11 @@ void NatsClient::on_closed(natsConnection *nc) {
   m_state.m_connected = false;
   // This connection's Closed callback has now been delivered on the NATS
   // async-callback thread.
-  m_state.m_closed_callbacks_delivered.fetch_add(1, std::memory_order_acq_rel);
+  {
+    std::scoped_lock const lock(m_state.m_closed_mutex);
+    m_state.m_closed_callbacks_delivered.fetch_add(1, std::memory_order_acq_rel);
+  }
+  m_state.m_closed_cv.notify_all();
   Logger::error("NATS connection closed permanently");
 }
 
@@ -545,9 +558,16 @@ void NatsClient::closed_cb(natsConnection *nc, void *closure) {
 }
 
 void NatsClient::disconnect() {
-  std::scoped_lock const lock(m_connection.m_mutex);
-  disconnect_locked();
-  Logger::info("Disconnected from NATS server");
+  std::unique_lock lock(m_connection.m_mutex);
+  const bool had_connection =
+      (m_connection.m_conn != nullptr) || !m_subscriptions.empty() ||
+      m_state.m_connected.load(std::memory_order_acquire);
+  disconnect_locked(lock);
+  if (had_connection) {
+    Logger::info("Disconnected from NATS server");
+  } else {
+    Logger::debug("NATS disconnect skipped: no active connection");
+  }
 }
 
 void NatsClient::drain_subscription_locked(bool log_success) {
@@ -579,26 +599,36 @@ void NatsClient::destroy_subscription_locked() {
   m_subscriptions.clear();
 }
 
-void NatsClient::destroy_connection_locked() {
+void NatsClient::destroy_connection_locked(std::unique_lock<std::mutex> &lock) {
+  if (!m_connection.m_conn) {
+    return;
+  }
+  // Prevent new operations from pinning the handle while we drain in-flight ones.
+  m_connection.m_closing = true;
+  // Wait until no in-flight operation is using the connection handle.
+  m_connection.m_op_cv.wait(lock, [this] {
+    return m_connection.m_active_ops.load(std::memory_order_acquire) == 0;
+  });
   if (m_connection.m_conn) {
     natsConnection_Close(m_connection.m_conn);
     natsConnection_Destroy(m_connection.m_conn);
     m_connection.m_conn = nullptr;
   }
+  m_connection.m_closing = false;
 }
 
-void NatsClient::disconnect_locked() {
+void NatsClient::disconnect_locked(std::unique_lock<std::mutex> &lock) {
   // Drain the subscription first so any in-flight message callback completes
   // before the underlying NATS resources are destroyed (avoids use-after-free).
   drain_subscription_locked(false);
   destroy_subscription_locked();
-  destroy_connection_locked();
+  destroy_connection_locked(lock);
   m_state.m_connected = false;
 }
 
-void NatsClient::cleanup() {
+void NatsClient::cleanup(std::unique_lock<std::mutex> &lock) {
   // NOTE: caller must hold m_connection.m_mutex
-  disconnect_locked();
+  disconnect_locked(lock);
   if (m_connection.m_opts) {
     natsOptions_Destroy(m_connection.m_opts);
     m_connection.m_opts = nullptr;
@@ -646,12 +676,15 @@ NatsClient::prepare_message_with_headers(std::string_view subject,
                                       data.data(),
                                       static_cast<int>(data.size()));
   if (s != NATS_OK) {
+    release_connection();
     set_error("Failed to create NATS " + message_kind + " for subject '" +
               std::string(subject) + "'");
     return std::nullopt;
   }
 
   if (!set_msg_headers(msg, headers, "NATS " + message_kind)) {
+    // set_msg_headers destroys msg but does not release the connection pin.
+    release_connection();
     return std::nullopt;
   }
 
@@ -668,6 +701,7 @@ NatsClient::request_impl(std::string_view subject, std::string_view data,
   if (!prepared) {
     return std::nullopt;
   }
+  ConnPinGuard pin(this);
 
   natsMsg *reply = nullptr;
   natsStatus s = natsConnection_RequestMsg(
@@ -767,6 +801,7 @@ bool NatsClient::publish(std::string_view subject, std::string_view data) {
   if (!conn) {
     return false;
   }
+  ConnPinGuard pin(this);
 
   const std::string subject_str(subject);
   natsStatus const s = publish_raw(conn, subject_str, data);
@@ -793,6 +828,7 @@ natsStatus NatsClient::publish_status(std::string_view subject,
   if (!conn) {
     return NATS_NO_SERVER;
   }
+  ConnPinGuard pin(this);
   const std::string subject_str(subject);
   const natsStatus s = publish_raw(conn, subject_str, data);
   if (s != NATS_OK) {
@@ -823,6 +859,7 @@ natsStatus NatsClient::publish_with_headers_status(
   if (!prepared) {
     return NATS_NO_SERVER;
   }
+  ConnPinGuard pin(this);
   const natsStatus s = natsConnection_PublishMsg(prepared->m_conn, prepared->m_msg);
   natsMsg_Destroy(prepared->m_msg);
   if (s != NATS_OK) {
@@ -898,7 +935,7 @@ bool NatsClient::subscribe_queue(std::string_view subject,
 }
 
 void NatsClient::unsubscribe() {
-  std::scoped_lock const lock(m_connection.m_mutex);
+  std::unique_lock lock(m_connection.m_mutex);
   if (m_subscriptions.empty()) {
     return;
   }
@@ -914,7 +951,7 @@ void NatsClient::unsubscribe() {
 }
 
 bool NatsClient::drain(int timeout_ms) {
-  std::scoped_lock const lock(m_connection.m_mutex);
+  std::unique_lock lock(m_connection.m_mutex);
 
   // Drain subscription: waits for in-flight message handlers to complete
   drain_subscription_locked(true);
@@ -932,7 +969,7 @@ bool NatsClient::drain(int timeout_ms) {
   }
 
   destroy_subscription_locked();
-  destroy_connection_locked();
+  destroy_connection_locked(lock);
   m_state.m_connected = false;
 
   Logger::info("NATS client drain complete");
@@ -969,6 +1006,20 @@ bool NatsClient::check_connection() {
 
 std::optional<std::string> NatsClient::ping() {
   if (!check_connection()) {
+    return std::nullopt;
+  }
+  natsConnection *conn = acquire_connection("ping");
+  if (!conn) {
+    return std::nullopt;
+  }
+  ConnPinGuard pin(this);
+  // Bounded round-trip probe (not a no-op status read). Uses connect timeout
+  // (or 1000ms fallback) so readiness checks stay fast even when NATS is down.
+  const int flush_timeout_ms =
+      m_config.m_connect_timeout_ms > 0 ? m_config.m_connect_timeout_ms : 1000;
+  const natsStatus s = natsConnection_FlushTimeout(conn, flush_timeout_ms);
+  if (s != NATS_OK) {
+    mark_disconnected(std::format("ping flush failed: {}", nats_status_text(s)));
     return std::nullopt;
   }
   return std::string("PONG");
@@ -1008,6 +1059,7 @@ bool NatsClient::publish_with_headers(std::string_view subject,
   if (!prepared) {
     return false;
   }
+  ConnPinGuard pin(this);
 
   const natsStatus s =
       natsConnection_PublishMsg(prepared->m_conn, prepared->m_msg);
@@ -1049,11 +1101,24 @@ void NatsClient::set_last_error(const std::string &error) {
 
 natsConnection *NatsClient::acquire_connection(const std::string &operation) {
   std::scoped_lock const lock(m_connection.m_mutex);
-  if (!m_connection.m_conn) {
+  if (m_connection.m_closing || !m_connection.m_conn) {
     mark_disconnected(operation + ": connection is null");
     return nullptr;
   }
+  m_connection.m_active_ops.fetch_add(1, std::memory_order_acq_rel);
   return m_connection.m_conn;
+}
+
+void NatsClient::release_connection() {
+  const size_t prev =
+      m_connection.m_active_ops.fetch_sub(1, std::memory_order_acq_rel);
+  if (prev == 1) {
+    // Last in-flight op finished; wake destroy_connection_locked() waiter.
+    // Lock the mutex so the notification cannot land in the window where the
+    // waiter observed active_ops>0 but has not yet slept on m_op_cv.
+    std::scoped_lock const lock(m_connection.m_mutex);
+    m_connection.m_op_cv.notify_all();
+  }
 }
 
 bool NatsClient::is_connected() const {

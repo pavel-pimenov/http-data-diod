@@ -92,11 +92,22 @@ def compose_env_vars(compose_text):
     return sorted(found)
 
 
+# C++ reads these, but the only compose service that would use them
+# (l2-db-spider) is intentionally commented out in docker-compose.yml.
+# The checker ignores comments, so allowlist them explicitly.
+ALLOW_MISSING_IN_COMPOSE = {
+    "DB_SPIDER_CONFIG_FILE",
+    "DB_SPIDER_ENABLED",
+    "DB_SPIDER_INTERVAL_SECONDS",
+    "DB_SPIDER_OUTPUT_DIR",
+}
+
+
 def check(cpp_vars, compose_vars):
     """Return (missing, orphans) where missing are C++ vars absent from compose."""
     cpp_set = set(cpp_vars)
     compose_set = set(compose_vars)
-    missing = sorted(cpp_set - compose_set)
+    missing = sorted((cpp_set - compose_set) - ALLOW_MISSING_IN_COMPOSE)
     orphans = sorted(compose_set - cpp_set)
     return missing, orphans
 

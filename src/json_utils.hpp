@@ -222,26 +222,27 @@ inline json build_nats_response_envelope(
 // that navigation; get_body_response_ref keeps the zero-copy semantics the
 // response path relies on.
 
-// Reference to the nested body object (or a static empty object when absent).
+inline const json g_empty_json_object = json::object();
+inline const std::string g_empty_string;
+
+// Reference to the nested body object (or an empty object when absent).
 inline const json &get_response_body(const json &j) {
-  static const json g_empty_body = json::object();
   const auto it = j.find(NatsResponseContract::kBody);
   if (it != j.end() && it->is_object()) {
     return *it;
   }
-  return g_empty_body;
+  return g_empty_json_object;
 }
 
 // Zero-copy reference to the actual response string, matching non-binary bodies
 // that are stored verbatim (not base64).
 inline const std::string &get_body_response_ref(const json &j) {
-  static const std::string g_empty;
   const auto &body = get_response_body(j);
   const auto it = body.find(NatsResponseContract::kBodyResponse);
   if (it != body.end() && it->is_string()) {
     return it->get_ref<const std::string &>();
   }
-  return g_empty;
+  return g_empty_string;
 }
 
 // Typed lookup of a field from the nested body object with a fallback. The

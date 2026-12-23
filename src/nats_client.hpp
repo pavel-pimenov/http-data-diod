@@ -6,6 +6,7 @@
 #include "nlohmann/json.hpp"
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <map>
 #include <memory>
@@ -163,7 +164,8 @@ public:
   // Health check (returns bool)
   bool check_connection();
 
-  // Ping NATS server (nullopt = no connection)
+  // Ping NATS server via a bounded flush (real round-trip). Returns "PONG" on
+  // success, nullopt when the connection is not ready or the flush fails.
   std::optional<std::string> ping();
 
   // Get last error (nullopt if no error recorded)
@@ -181,6 +183,15 @@ private:
     natsConnection *m_conn = nullptr;
     natsOptions *m_opts = nullptr;
     mutable std::mutex m_mutex;
+    std::condition_variable_any m_op_cv;
+    // Number of in-flight NATS operations using m_conn. destroy_connection_locked()
+    // waits for it to drop to zero before closing/destroying the handle, so no
+    // operation can use a freed natsConnection*. Atomic so release_connection()
+    // can decrement/notify without taking m_mutex (avoids deadlock with
+    // destroy_connection_locked(), which waits on m_op_cv while holding m_mutex).
+    std::atomic<size_t> m_active_ops{0};
+    // Blocks new acquires while the connection is being drained/closed.
+    bool m_closing = false;
   } m_connection;
 
   struct State {
@@ -196,6 +207,8 @@ private:
     // connection-level callback can dereference `this` after the object dies.
     std::atomic<uint64_t> m_connected_instances{0};
     std::atomic<uint64_t> m_closed_callbacks_delivered{0};
+    mutable std::mutex m_closed_mutex;
+    std::condition_variable m_closed_cv;
   } m_state;
 
   std::vector<NatsSubscription> m_subscriptions;
@@ -222,21 +235,39 @@ private:
   static void error_cb(natsConnection *nc, natsSubscription *sub,
                        natsStatus err, void *closure);
   static void closed_cb(natsConnection *nc, void *closure);
-  // Teardown helpers — caller must hold m_conn_mutex
+  // Teardown helpers — caller must hold m_connection.m_mutex (unique_lock so
+  // destroy/cleanup can wait for in-flight ops to finish).
   void drain_subscription_locked(bool log_success);
   void destroy_subscription_locked();
-  void destroy_connection_locked();
-  void disconnect_locked();
-  void cleanup();
+  void destroy_connection_locked(std::unique_lock<std::mutex> &lock);
+  void disconnect_locked(std::unique_lock<std::mutex> &lock);
+  void cleanup(std::unique_lock<std::mutex> &lock);
   // Blocks until the asynchronously delivered Closed callback has run. The
   // Closed callback is the last callback a connection fires, so waiting for it
   // also guarantees the Disconnected/Reconnected/Error callbacks (queued
   // before it) have been delivered. Bounded to avoid hanging on a connection
   // that never opened.
   void wait_for_closed_callback();
-  // Copy the live connection pointer under the mutex; marks the client
-  // disconnected (with the operation name) when the connection is gone.
+  // Returns the live connection pointer and pins it for the caller: increments
+  // m_active_ops so destroy_connection_locked() cannot close/destroy the handle
+  // until release_connection() is called. Returns nullptr (and marks the client
+  // disconnected) when there is no live connection. Every non-null return MUST
+  // be balanced with release_connection().
   natsConnection *acquire_connection(const std::string &operation);
+  void release_connection();
+  struct ConnPinGuard {
+    NatsClient *m_client = nullptr;
+    explicit ConnPinGuard(NatsClient *client) : m_client(client) {}
+    ~ConnPinGuard() {
+      if (m_client != nullptr) {
+        m_client->release_connection();
+      }
+    }
+    ConnPinGuard(const ConnPinGuard &) = delete;
+    ConnPinGuard &operator=(const ConnPinGuard &) = delete;
+    ConnPinGuard(ConnPinGuard &&) = delete;
+    ConnPinGuard &operator=(ConnPinGuard &&) = delete;
+  };
   // Created (header-carrying) message together with the live connection it must
   // be sent on.
   struct PreparedMessage {

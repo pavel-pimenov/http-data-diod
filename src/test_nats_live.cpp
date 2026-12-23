@@ -1820,48 +1820,147 @@ TEST_CASE("L2Worker: serves DB queries over live NATS+Postgres", "[nats-live][db
   REQUIRE(penv[DbQueryContract::kBody].contains(
       DbResponseContract::kLatencyMs));
 }
-TEST_CASE("NatsClient: request with timeout 0 uses config timeout", "[nats-live]") {
-  NatsServer s;
-  s.start_live();
-  natsConnection* nc = nullptr;
-  REQUIRE(natsConnection_ConnectTo(&nc, ("nats://127.0.0.1:"+std::to_string(s.port())).c_str()) == NATS_OK);
-  natsMsg* reply=nullptr;
-  auto st = natsConnection_RequestString(&reply, nc, "no.such.subject.timeout0", "hi", (int64_t)0);
-  (void)st;
-  if (reply) {
-    natsMsg_Destroy(reply);
-  }
-  natsConnection_Destroy(nc);
-}
 
-TEST_CASE("NatsClient: subscribe rejects invalid subject", "[nats-live]") {
-  NatsServer s;
-  s.start_live();
-  natsConnection* nc = nullptr;
-  REQUIRE(natsConnection_ConnectTo(&nc, ("nats://127.0.0.1:"+std::to_string(s.port())).c_str()) == NATS_OK);
-  natsSubscription* sub=nullptr;
-  auto st = natsConnection_SubscribeSync(&sub, nc, "bad subject");
-  REQUIRE(st == NATS_INVALID_SUBJECT);
-  if (sub) {
-    natsSubscription_Destroy(sub);
-  }
-  natsConnection_Destroy(nc);
-}
+TEST_CASE("NatsClient: unknown reply compression header is rejected", "[nats-live]") {
+  NatsServer server;
+  server.start_live();
 
-TEST_CASE("NatsClient: request times out when subscriber never replies", "[nats-live]") {
-  NatsServer s;
-  s.start_live();
-  natsConnection* nc = nullptr;
-  REQUIRE(natsConnection_ConnectTo(&nc, ("nats://127.0.0.1:"+std::to_string(s.port())).c_str()) == NATS_OK);
-  natsSubscription* sub=nullptr;
-  auto ssub = natsConnection_SubscribeSync(&sub, nc, "test.timeout.never.reply");
-  REQUIRE(ssub == NATS_OK);
-  natsMsg* reply=nullptr;
-  auto sreq = natsConnection_RequestString(&reply, nc, "test.timeout.never.reply", "ping", (int64_t)50);
-  REQUIRE(sreq == NATS_TIMEOUT);
-  if (reply) {
-    natsMsg_Destroy(reply);
-  }
+  const std::string subject = unique_subject("nats.badcompress");
+  NatsClient client(live_nats_cfg(subject, server.port()));
+  REQUIRE(client.connect());
+
+  // Raw responder: replies with an unknown X-Compression value.
+  natsConnection *nc = nullptr;
+  REQUIRE(natsConnection_ConnectTo(
+              &nc, ("nats://127.0.0.1:" + std::to_string(server.port())).c_str()) ==
+          NATS_OK);
+  natsSubscription *sub = nullptr;
+  REQUIRE(natsConnection_SubscribeSync(&sub, nc, subject.c_str()) == NATS_OK);
+  REQUIRE(natsConnection_Flush(nc) == NATS_OK);
+
+  std::thread responder([&]() {
+    natsMsg *msg = nullptr;
+    if (natsSubscription_NextMsg(&msg, sub, 5000) != NATS_OK || msg == nullptr) {
+      return;
+    }
+    const char *reply = natsMsg_GetReply(msg);
+    if (reply != nullptr && reply[0] != '\0') {
+      natsMsg *out = nullptr;
+      if (natsMsg_Create(&out, reply, nullptr, "hello", 5) == NATS_OK) {
+        natsMsgHeader_Set(out, NatsContract::kCompressionHeader, "bogus");
+        natsConnection_PublishMsg(nc, out);
+        natsConnection_Flush(nc);
+        natsMsg_Destroy(out);
+      }
+    }
+    natsMsg_Destroy(msg);
+  });
+
+  const auto reply = client.request(subject, "ping", 3000);
+  responder.join();
+  CHECK_FALSE(reply.has_value());
+  // Client stays usable after dropping the malformed reply.
+  CHECK(client.is_connected());
   natsSubscription_Destroy(sub);
   natsConnection_Destroy(nc);
+}
+
+TEST_CASE("NatsClient: invalid compressed reply payload is rejected", "[nats-live]") {
+  NatsServer server;
+  server.start_live();
+
+  const std::string subject = unique_subject("nats.badlz4");
+  NatsClient client(live_nats_cfg(subject, server.port()));
+  REQUIRE(client.connect());
+
+  natsConnection *nc = nullptr;
+  REQUIRE(natsConnection_ConnectTo(
+              &nc, ("nats://127.0.0.1:" + std::to_string(server.port())).c_str()) ==
+          NATS_OK);
+  natsSubscription *sub = nullptr;
+  REQUIRE(natsConnection_SubscribeSync(&sub, nc, subject.c_str()) == NATS_OK);
+  REQUIRE(natsConnection_Flush(nc) == NATS_OK);
+
+  std::thread responder([&]() {
+    natsMsg *msg = nullptr;
+    if (natsSubscription_NextMsg(&msg, sub, 5000) != NATS_OK || msg == nullptr) {
+      return;
+    }
+    const char *reply = natsMsg_GetReply(msg);
+    if (reply != nullptr && reply[0] != '\0') {
+      natsMsg *out = nullptr;
+      // Marked as lz4 but payload is not valid LZ4 frame.
+      const std::string broken = "not-lz4";
+      if (natsMsg_Create(&out, reply, nullptr, broken.data(),
+                         static_cast<int>(broken.size())) == NATS_OK) {
+        natsMsgHeader_Set(out, NatsContract::kCompressionHeader, "lz4");
+        natsConnection_PublishMsg(nc, out);
+        natsConnection_Flush(nc);
+        natsMsg_Destroy(out);
+      }
+    }
+    natsMsg_Destroy(msg);
+  });
+
+  const auto reply = client.request(subject, "ping", 3000);
+  responder.join();
+  CHECK_FALSE(reply.has_value());
+  CHECK(client.is_connected());
+  natsSubscription_Destroy(sub);
+  natsConnection_Destroy(nc);
+}
+
+TEST_CASE("NatsClient: concurrent publish/request tolerate disconnect/connect", "[nats-live]") {
+  NatsServer server;
+  server.start_live();
+
+  const std::string subject = unique_subject("nats.stress");
+  const auto reply_fn = [](const std::string &, const std::string &data) {
+    return NatsReply{data, NatsHeaders{}};
+  };
+  NatsResponder const responder(live_nats_cfg(subject, server.port()), subject,
+                                reply_fn);
+
+  NatsClient client(live_nats_cfg(subject, server.port()));
+  REQUIRE(client.connect());
+
+  std::atomic<bool> stop{false};
+  std::atomic<int> ok{0};
+
+  auto worker = [&]() {
+    for (int i = 0; i < 120 && !stop.load(std::memory_order_relaxed); ++i) {
+      if (client.request(subject, "ping", 1000).has_value()) {
+        ok.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
+  };
+
+  std::thread t1(worker);
+  std::thread t2(worker);
+  std::thread t3([&]() {
+    for (int i = 0; i < 20 && !stop.load(std::memory_order_relaxed); ++i) {
+      (void)client.publish(subject, "fire");
+      if (i == 5) {
+        client.disconnect();
+      }
+      if (i == 6) {
+        (void)client.connect(1);
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+  });
+
+  t1.join();
+  t2.join();
+  t3.join();
+  stop.store(true);
+
+  // No crashes/UAF; some operations may fail during disconnect window, but some
+  // should succeed overall and the client must be reusable.
+  CHECK(ok.load() > 0);
+  (void)client.connect();
+  const auto final_reply = client.request(subject, "ok", 3000);
+  REQUIRE(final_reply.has_value());
+  CHECK(test_support::require_value(final_reply, "final reply") == "ok");
+  client.disconnect();
 }
